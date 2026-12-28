@@ -1,6 +1,6 @@
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { min-height: 100%; overflow-x: clip; }
-html { background: var(--ink-0); }
+html { background: var(--ink-0); min-height: 100vh; }
 body {
   margin: 0;
   color: var(--text);
@@ -34,9 +34,17 @@ img { display: block; max-width: 100%; }
 .app { max-width: var(--app-width); margin: 0 auto; }
 .view { padding: var(--s4) var(--s5) calc(var(--tabbar) + var(--safe-b) + var(--s7)); animation: enter var(--move) var(--ease); }
 @keyframes enter { from { opacity: 0; } }
-body.has-session .view { padding-bottom: calc(var(--tabbar) + var(--safe-b) + 112px); }
-body.full .view { padding-bottom: calc(var(--safe-b) + var(--s7)); }
-body.has-hero .view { padding-top: 0; }
+body.has-session .view:not(.is-full) { padding-bottom: calc(var(--tabbar) + var(--safe-b) + 112px); }
+.view.is-full { padding-bottom: calc(var(--safe-b) + var(--s7)); }
+.view.is-hero { padding-top: 0; }
+.view.is-still { animation: none; }
+
+/* Glissement entre deux pages (js/components/swipe.js) */
+.app { touch-action: pan-y pinch-zoom; }
+.page-layer { position: fixed; top: 0; left: 0; right: 0; z-index: 1; max-width: var(--app-width); height: calc(100vh + var(--gap)); height: calc(100lvh + var(--gap)); margin-inline: auto; overflow: hidden; will-change: transform; }
+.is-swiping .app { will-change: transform; }
+.is-swiping .app-backdrop { display: block; }
+.screen-probe { position: fixed; bottom: 0; left: 0; width: 1px; height: 0; visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

@@ -6,6 +6,7 @@ import { BODY_EXERCISES } from "../data/bodyExercises.js";
 import { renderBodyCloseUp, renderBodyMap, zoneFamily } from "../components/bodyFigure.js";
 import { renderDrawingFrame } from "../components/drawing.js";
 import { setPlan } from "./ready.js";
+import { EDGE_PX } from "../components/swipe.js";
 
 let view = "face";
 let currentModel = "male";
@@ -75,6 +76,7 @@ function renderMap(container, model) {
   map.addEventListener("touchend", (event) => {
     const delta = event.changedTouches[0].clientX - startX;
     const vertical = event.changedTouches[0].clientY - startY;
+    if (startX <= EDGE_PX) return; // bord gauche : glisser fait revenir en arrière
     if (Math.abs(delta) < 45 || Math.abs(delta) < Math.abs(vertical)) return;
     suppressZoneClick = true;
     window.setTimeout(() => { suppressZoneClick = false; }, 300);

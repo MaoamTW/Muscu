@@ -8,7 +8,7 @@
  * téléphones gardent l'ancienne version.
  */
 
-const CACHE_NAME = "forge-cache-v36";
+const CACHE_NAME = "forge-cache-v37";
 const DRAWINGS_CACHE = "forge-dessins-v1";
 
 const APP_SHELL_FILES = [
@@ -45,6 +45,8 @@ const APP_SHELL_FILES = [
   "./js/engine/nextDay.js",
   "./js/components/ui.js",
   "./js/components/stretch.js",
+  "./js/components/screenFix.js",
+  "./js/components/swipe.js",
   "./js/components/drawing.js",
   "./js/data/drawings.js",
   "./js/data/exerciseTips.js",

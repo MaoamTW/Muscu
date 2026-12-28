@@ -84,7 +84,9 @@ a.zone:focus-visible { outline: none; }
 a.zone:focus-visible path { stroke: var(--text); stroke-width: 7; }
 
 /* Écrans Corps : la photo est fixe, seuls le texte et les personnages bougent quand on tire la page. */
-.body-chooser .body-backdrop, .body-map-scene .body-backdrop, .body-chooser::before, .body-map-scene::before { position: fixed; left: 50%; right: auto; width: 100%; max-width: var(--app-width); transform: translateX(-50%); }
+.body-chooser .body-backdrop, .body-map-scene .body-backdrop, .body-chooser::before, .body-map-scene::before { position: fixed; left: 50%; right: auto; width: 100%; max-width: var(--app-width); height: calc(100lvh + var(--gap)); transform: translateX(-50%); }
+/* Pendant un glissement, « fixe » se compte depuis la page qui bouge : on compense le défilement. */
+.is-swiping .app :is(.scene, .goal-photo, .body-chooser .body-backdrop, .body-map-scene .body-backdrop), .is-swiping .app :is(.body-chooser, .body-map-scene)::before { top: var(--scrolled); bottom: auto; }
 .closeup-frame { position: relative; isolation: isolate; margin: calc(-1 * var(--s4)) calc(-1 * var(--s5)) var(--s4); overflow: hidden; }
 .body-closeup { display: block; width: 100%; height: clamp(130px, 27svh, 220px); }
 .panel.is-warmup { background: linear-gradient(var(--cardio), var(--cardio)) top / 100% 6px no-repeat var(--panel); overflow: hidden; }
@@ -181,7 +183,7 @@ a.zone:focus-visible path { stroke: var(--text); stroke-width: 7; }
 .body-chooser, .body-map-scene {
   --below: calc(var(--tabbar) + var(--safe-b)); /* onglets, et barre de séance si elle est là */
   display: flex; flex-direction: column;
-  height: calc(100vh - var(--below)); height: calc(100svh - var(--below));
+  height: calc(100vh + var(--gap) - var(--below)); height: calc(100svh + var(--gap) - var(--below));
   padding-top: calc(var(--safe-t) + var(--s2)); padding-bottom: var(--s3);
 }
 body.has-session .body-chooser, body.has-session .body-map-scene { --below: calc(var(--tabbar) + var(--safe-b) + 76px); }
@@ -252,13 +254,14 @@ body.has-session .body-chooser, body.has-session .body-map-scene { --below: calc
 @media (max-height: 620px) {
   .body-map-head p { display: none; }
   .body-map-head h1 { font-size: var(--t-lead); }
-  .body-map-scene { padding-top: var(--s2); }
+  .body-map-scene { padding-top: calc(var(--safe-t) + var(--s1)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .body-map-wrap { transition: none; }
 }
 
 /* ---------- Aperçu de séance ---------- */
+.ready { padding-top: var(--safe-t); }
 .ready h1 { margin-top: var(--s2); }
 .ready .segments { margin-top: var(--s4); }
 .ready-list { margin-top: var(--s4); }
@@ -279,7 +282,7 @@ body.has-session .body-chooser, body.has-session .body-map-scene { --below: calc
 .ready .sticky-action { background: linear-gradient(to bottom, transparent, var(--ink-0) 30%); padding-top: var(--s6); margin-bottom: calc(-1 * (var(--safe-b) + var(--s7))); }
 
 /* ---------- Séance : une seule chose à la fois ---------- */
-.live { display: flex; flex-direction: column; min-height: calc(100vh - var(--s4)); min-height: calc(100svh - var(--s4)); margin-bottom: calc(-1 * (var(--safe-b) + var(--s7))); padding-bottom: calc(var(--safe-b) + var(--s3)); }
+.live { display: flex; flex-direction: column; min-height: calc(100vh + var(--gap) - var(--s4)); min-height: calc(100svh + var(--gap) - var(--s4)); margin-bottom: calc(-1 * (var(--safe-b) + var(--s7))); padding-bottom: calc(var(--safe-b) + var(--s3)); }
 .live-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-top: calc(var(--safe-t) - var(--s3)); }
 .live-top .back, .end-button { color: var(--text-2); font-weight: var(--w-text); }
 .live-tools { display: flex; align-items: center; gap: var(--s2); }

@@ -5,11 +5,13 @@
  * ont un bouton retour ; la séance, l'échauffement et le premier choix
  * d'objectif s'affichent en plein écran, sans onglets.
  */
-import { registerRoute, setNotFoundHandler, setOnNavigate, startRouter, renderCurrentRoute, navigateTo } from "./router.js";
+import { registerRoute, setNotFoundHandler, setOnNavigate, startRouter, renderCurrentRoute, navigateTo, parseHash, setViewClass } from "./router.js";
 import { getProfile } from "./state.js";
 import { seedDefaultExercisesIfNeeded } from "./seed.js";
 import { escapeHtml } from "./units.js";
 import { initStretch } from "./components/stretch.js";
+import { fixScreen, initScreenFix } from "./components/screenFix.js";
+import { initSwipe } from "./components/swipe.js";
 
 import * as onboardingPage from "./pages/onboarding.js";
 import * as bodyPage from "./pages/body.js";
@@ -63,22 +65,45 @@ function resolve(name, param) {
   return ROUTES[name] ? name : "home";
 }
 
-function renderChrome(name, param) {
+/** Description complète d'une page, avec son retour. */
+function describe(name, param) {
   const key = resolve(name, param);
-  const route = key === "body-zone" ? { ...ROUTES[key], back: { route: bodyPage.bodyBackRoute(), label: "Corps" } } : ROUTES[key];
-  document.body.classList.toggle("full", Boolean(route.full));
-  document.body.classList.toggle("has-hero", Boolean(route.hero));
-  // Écrans sans photo à eux : la montagne est affichée derrière, fixe.
-  document.body.classList.toggle("has-backdrop", !route.hero);
+  if (key !== "body-zone") return { key, ...ROUTES[key] };
+  return { key, ...ROUTES[key], title: bodyPage.zoneTitle(param), back: { route: bodyPage.bodyBackRoute(), label: "Corps" } };
+}
 
-  const header = document.getElementById("app-header");
+function viewClass(name, param) {
+  const { full, hero } = describe(name, param);
+  return ["view", full && "is-full", hero && "is-hero"].filter(Boolean).join(" ");
+}
+
+function fillHeader(header, route) {
   header.hidden = route.header === "none";
-  header.classList.toggle("is-root", Boolean(route.rootTitle));
-  document.body.classList.toggle("has-root-title", Boolean(route.rootTitle));
+  header.className = `topbar${route.rootTitle ? " is-root" : ""}`;
   header.innerHTML = `
     ${route.back ? `<a class="back" href="#/${route.back.route}"><span class="icon icon-chevron"></span>${route.back.label}</a>` : ""}
-    <h1>${key === "body-zone" ? bodyPage.zoneTitle(param) : route.title ?? ""}</h1>
+    <h1>${route.title ?? ""}</h1>
   `;
+}
+
+/** En-tête de la page qui arrive en glissant (null si elle dessine le sien). */
+function previewHeader(hash) {
+  const { name, param } = parseHash(hash);
+  const route = describe(name, param);
+  if (route.header === "none") return null;
+  const header = document.createElement("header");
+  fillHeader(header, route);
+  return header;
+}
+
+function renderChrome(name, param) {
+  const route = describe(name, param);
+  const { key } = route;
+  document.body.classList.toggle("full", Boolean(route.full));
+  // Écrans sans photo à eux : la montagne est affichée derrière, fixe.
+  document.body.classList.toggle("has-backdrop", !route.hero);
+  document.body.classList.toggle("has-root-title", Boolean(route.rootTitle));
+  fillHeader(document.getElementById("app-header"), route);
 
   document.getElementById("tabbar").hidden = Boolean(route.full);
   document.querySelectorAll(".tab").forEach((tab) => {
@@ -117,14 +142,18 @@ async function bootstrap() {
     if (name !== "home") homePage.cleanup();
     warmupPage.stopWarmup();
     renderChrome(name, param);
+    requestAnimationFrame(fixScreen); // la page affichée change la hauteur vue par l'iPhone
   });
 
   if (window.location.hash.length <= 1) {
     const hasObjective = Boolean((await getProfile()).objective);
     history.replaceState(null, "", hasObjective ? "#/home" : "#/onboarding");
   }
+  setViewClass(viewClass);
+  initScreenFix();
   startRouter();
   initStretch();
+  initSwipe({ header: previewHeader });
   await renderCurrentRoute();
 
   if ("serviceWorker" in navigator) {
