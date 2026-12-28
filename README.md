@@ -46,6 +46,8 @@ n'est nécessaire, ce sont uniquement des fichiers statiques.
 │   │
 │   ├── /components
 │   │   ├── ui.js               → sous-onglets de Progrès, états vides, pluriels
+│   │   ├── drawing.js          → dessins d'exercices, étapes et lecture
+│   │   ├── bodyFigure.js       → corps et zones musculaires interactives
 │   │   ├── toast.js             → notifications discrètes
 │   │   ├── sound.js               → bip sonore de fin de repos (Web Audio API)
 │   │   ├── restTimer.js            → chrono de repos (basé sur l'heure de fin)
@@ -53,6 +55,8 @@ n'est nécessaire, ce sont uniquement des fichiers statiques.
 │   │   └── barChart.js           → mini graphique en barres SVG (statistiques)
 │   │
 │   ├── /data
+│   │   ├── drawings.js         → métadonnées des planches d'exercices
+│   │   ├── exerciseTips.js     → consignes des exercices sans conseil de zone
 │   │   ├── objectives.js       → liste des 16 objectifs proposés à l'onboarding
 │   │   ├── programTemplates.js → règles "objectif -> programme" (16 programmes complets)
 │   │   ├── equipment.js         → équipement par exercice + alternatives (substitution)
@@ -74,7 +78,7 @@ n'est nécessaire, ce sont uniquement des fichiers statiques.
 │       ├── home.js (Aujourd'hui), session.js + sessionActive.js (séance), warmup.js
 │       ├── body.js (onglet Corps), program.js, exercises.js
 │       ├── stats.js, history.js (calendrier + liste), historyDetail.js, records.js
-│       └── profile.js, onboarding.js (choix de l'objectif)
+│       └── profile.js, onboarding.js (création du programme : prénom, poids, objectif)
 │
 ├── /data
 │   ├── exercices-predefinis.json   → ~28 exercices de base, par groupe musculaire
@@ -89,7 +93,7 @@ n'est nécessaire, ce sont uniquement des fichiers statiques.
 
 - **Aujourd'hui** : la prochaine séance à lancer en un appui, la semaine, l'échauffement.
 - **Programme** : ce qui est prévu, l'objectif, la bibliothèque d'exercices.
-- **Corps** : homme ou femme, face ou dos ; toucher un muscle, avec matériel ou poids du corps, puis lancer la séance.
+- **Corps** : choisir homme ou femme, tourner le personnage, toucher un muscle, choisir un mode puis lancer la séance. Les dessins sont gardés dans un cache hors ligne séparé.
 - **Progrès** : résumé, séances (calendrier et liste), records.
 - **Profil** : prénom, poids, unité, sauvegarde (export/import), effacement.
 - **Séance** : plein écran, une série à la fois ; sauvegardée en continu, reprise possible.

@@ -8,7 +8,8 @@
  * téléphones gardent l'ancienne version.
  */
 
-const CACHE_NAME = "forge-cache-v26";
+const CACHE_NAME = "forge-cache-v28";
+const DRAWINGS_CACHE = "forge-dessins-v1";
 
 const APP_SHELL_FILES = [
   "./",
@@ -43,6 +44,9 @@ const APP_SHELL_FILES = [
   "./js/engine/activeSession.js",
   "./js/engine/nextDay.js",
   "./js/components/ui.js",
+  "./js/components/drawing.js",
+  "./js/data/drawings.js",
+  "./js/data/exerciseTips.js",
   "./js/pages/warmup.js",
   "./js/pages/body.js",
   "./js/components/bodyFigure.js",
@@ -68,6 +72,13 @@ const APP_SHELL_FILES = [
 
   "./images/salle.webp",
   "./images/disque.webp",
+  "./images/objectif.webp",
+  "./images/zones/full-body.webp",
+  "./images/zones/haut-du-corps.webp",
+  "./images/zones/bas-du-corps.webp",
+  "./images/zones/push.webp",
+  "./images/zones/pull.webp",
+  "./images/zones/legs.webp",
   "./images/corps/male-face.webp",
   "./images/corps/male-dos.webp",
   "./images/corps/female-face.webp",
@@ -98,6 +109,24 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "CACHE_DRAWINGS" || !Array.isArray(event.data.ids)) return;
+  const ids = [...new Set(event.data.ids.filter((id) => /^[a-z0-9-]+$/.test(id)))];
+  event.waitUntil((async () => {
+    const cache = await caches.open(DRAWINGS_CACHE);
+    for (let index = 0; index < ids.length; index += 4) {
+      await Promise.all(ids.slice(index, index + 4).map(async (id) => {
+        const request = new Request(`./images/exercices/${id}.webp`);
+        if (await cache.match(request)) return;
+        try {
+          const response = await fetch(request);
+          if (response.ok) await cache.put(request, response);
+        } catch { /* Le dessin sera retenté à la prochaine visite. */ }
+      }));
+    }
+  })());
+});
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   if (new URL(event.request.url).origin !== self.location.origin) return;
@@ -107,6 +136,17 @@ self.addEventListener("fetch", (event) => {
       const cache = await caches.open(CACHE_NAME);
       const cached = await cache.match(event.request);
       if (cached) return cached;
+      const drawingRequest = /\/images\/exercices\/[a-z0-9-]+\.webp$/.test(new URL(event.request.url).pathname);
+      if (drawingRequest) {
+        const drawingCache = await caches.open(DRAWINGS_CACHE);
+        const savedDrawing = await drawingCache.match(event.request);
+        if (savedDrawing) return savedDrawing;
+        try {
+          const response = await fetch(event.request);
+          if (response.ok) await drawingCache.put(event.request, response.clone());
+          return response;
+        } catch { return Response.error(); }
+      }
       try { return await fetch(event.request); }
       catch { return event.request.mode === "navigate" ? cache.match("./index.html") : Response.error(); }
     })()

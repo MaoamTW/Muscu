@@ -13,6 +13,10 @@ Aucun néon, aucun style futuriste.
 voile de lecture, dégradé noir progressif, brume sombre. La hauteur de la carte (`--card-top`) règle aussi la taille de la photo,
 pour que le banc arrive toujours juste au-dessus. La cloche n'affiche que de vrais rappels.
 
+**Création du programme** (`js/pages/onboarding.js`, maquette de Mao du 2026-12-28) : photo à part (`images/objectif.webp`, rack, haltères,
+banc, jamais la montagne ni la plante de l'accueil), prénom puis poids, cartes pictogramme + texte. Les zones du corps sont de vraies
+anatomies (`images/zones/`), muscles travaillés en beige doré. Sous 360 px de large, le visuel passe au-dessus du texte.
+
 **Code couleur des muscles** (`js/data/families.js`) : bleu = poitrine et épaules, turquoise = dos, jaune = bras,
 rose = abdos, violet = jambes et fessiers, orange = cardio, mobilité et échauffement. Même couleur partout, toujours
 avec le nom écrit. Un bloc (`.block`) regroupe ce qui va ensemble ; barre colorée en haut = une seule famille.
@@ -29,5 +33,9 @@ Montagne, fenêtre et plante viennent de la maquette et ne se modifient pas ; te
 `accueil`, `portrait`, `feuilles` : ancien décor Blender, plus utilisé, gardé en réserve.
 `images/corps/` : homme et femme, face et dos (800 × 1400), rendus avec `outils/corps-blender.py` à partir des
 « Human Base Meshes » de Blender (licence CC0, auteur Dan Ulrich). Zones à toucher : `js/data/bodyZones.js`.
+
+**Corps :** le choix Homme/Femme précède toujours la carte. La carte tient dans la hauteur visible, se tourne par bouton ou glissement, puis les familles musculaires restent accessibles dessous. Après un muscle, deux cartes présentent le mode et le dessin du premier exercice.
+
+**Dessins :** `js/data/drawings.js` décrit les planches locales. Le dialogue papier montre l'animation, trois étapes et une consigne. Les planches sont téléchargées en arrière-plan dans `forge-dessins-v1`, cache durable distinct de l'app.
 
 **Logo :** le logo Forge original (`icons/`) est conservé tel quel, décision de Mao. Ne pas le remplacer.

@@ -1,0 +1,10 @@
+import fs from 'fs';import http from 'http';import {spawn} from 'child_process';
+const M=process.env.HOME+'/Documents/🌐 Espace Central/2. Professionnel/2. Création Site WEB PRO/Muscu/',D=process.cwd()+'/png/';
+const srv=http.createServer((q,s)=>{const f=D+q.url.slice(1);if(fs.existsSync(f)&&fs.statSync(f).isFile()){s.end(fs.readFileSync(f))}else s.end('<html></html>')}).listen(9666);
+const ch=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port=9701','--user-data-dir='+process.cwd()+'/prof','--no-first-run','about:blank'],{stdio:'ignore'});
+const w=ms=>new Promise(r=>setTimeout(r,ms));let t;for(let i=0;i<40;i++){try{t=await(await fetch('http://127.0.0.1:9701/json/new?http://127.0.0.1:9666/',{method:'PUT'})).json();break}catch{await w(250)}}
+const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const P={};ws.onmessage=m=>{const d=JSON.parse(m.data);P[d.id]?.(d)};const C=(method,params={})=>new Promise(r=>{P[++id]=r;ws.send(JSON.stringify({id,method,params}))});await w(500);
+const only=process.argv.slice(2);fs.mkdirSync(M+'images/exercices',{recursive:true});let tot=0;
+const files=fs.readdirSync(D).filter(f=>f.endsWith('.png')&&(!only.length||only.includes(f.slice(0,-4))));
+for(const f of files){const r=await C('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:`(async()=>{const i=new Image();i.src='/${f}';await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const k=c.getContext('2d');k.drawImage(i,0,0);const d=k.getImageData(0,0,c.width,c.height),q=d.data;for(let j=0;j<q.length;j+=4){const g=Math.round(Math.round(q[j]/255*4)/4*255);q[j]=q[j+1]=q[j+2]=g}k.putImageData(d,0,0);return c.toDataURL('image/webp',1)})()`});if(!r.result.result.value){console.log('ERR',f,JSON.stringify(r).slice(0,300));continue}const b=Buffer.from(r.result.result.value.split(',')[1],'base64');fs.writeFileSync(M+'images/exercices/'+f.replace('.png','.webp'),b);tot+=b.length;if(only.length)console.log(f,b.length)}
+console.log(files.length,'fichiers',(tot/1e6).toFixed(1),'Mo');ch.kill();srv.close();process.exit(0)
