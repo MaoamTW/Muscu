@@ -38,16 +38,16 @@ const BACK_TO = {
 // tab : onglet allumé. header "none" : la page dessine elle-même son haut d'écran.
 const ROUTES = {
   home: { page: homePage, tab: "home", header: "none", hero: true },
-  program: { page: programPage, tab: "program", title: "Programme", photo: "program" },
+  program: { page: programPage, tab: "program", title: "Programme", rootTitle: true },
   exercises: { page: exercisesPage, tab: "program", title: "Exercices", back: BACK_TO.program },
   body: { page: bodyPage, tab: "body", header: "none", hero: true },
   "body-zone": { page: bodyPage, tab: "body", back: BACK_TO.body },
   "body-model": { page: bodyPage, tab: "body", header: "none", hero: true },
-  stats: { page: statsPage, tab: "stats", title: "Progrès", photo: "stats" },
-  records: { page: recordsPage, tab: "stats", title: "Progrès", photo: "stats" },
-  history: { page: historyPage, tab: "stats", title: "Progrès", photo: "stats" },
+  stats: { page: statsPage, tab: "stats", title: "Progrès", rootTitle: true },
+  records: { page: recordsPage, tab: "stats", title: "Progrès", rootTitle: true },
+  history: { page: historyPage, tab: "stats", title: "Progrès", rootTitle: true },
   "history-detail": { page: historyDetailPage, tab: "stats", title: "Séance", back: BACK_TO.history },
-  profile: { page: profilePage, tab: "profile", title: "Profil", photo: "profile" },
+  profile: { page: profilePage, tab: "profile", title: "Profil", rootTitle: true },
   onboarding: { page: onboardingPage, full: true, header: "none", hero: true },
   session: { page: sessionPage, full: true, header: "none" },
   ready: { page: readyPage, full: true, header: "none" },
@@ -69,13 +69,13 @@ function renderChrome(name, param) {
   document.body.classList.toggle("full", Boolean(route.full));
   document.body.classList.toggle("has-hero", Boolean(route.hero));
   // Écrans sans photo à eux : la montagne est affichée derrière, fixe.
-  document.body.classList.toggle("has-backdrop", !route.photo && !route.hero);
+  document.body.classList.toggle("has-backdrop", !route.hero);
 
   const header = document.getElementById("app-header");
   header.hidden = route.header === "none";
-  header.classList.toggle("is-root", Boolean(route.photo));
+  header.classList.toggle("is-root", Boolean(route.rootTitle));
+  document.body.classList.toggle("has-root-title", Boolean(route.rootTitle));
   header.innerHTML = `
-    ${route.photo ? `<img class="topbar-photo is-${route.photo}" src="images/salle.webp" alt="" />` : ""}
     ${route.back ? `<a class="back" href="#/${route.back.route}"><span class="icon icon-chevron"></span>${route.back.label}</a>` : ""}
     <h1>${key === "body-zone" ? bodyPage.zoneTitle(param) : route.title ?? ""}</h1>
   `;

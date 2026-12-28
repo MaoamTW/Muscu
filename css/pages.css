@@ -1,6 +1,6 @@
 /* ---------- Aujourd'hui ---------- */
 .home { position: relative; isolation: isolate; padding-bottom: var(--s3); --card-top: max(calc(var(--safe-t) + 308px), calc(min(100vw, var(--app-width)) * .665)); }
-.scene { position: absolute; top: 0; left: -20px; right: -20px; z-index: 0; height: calc(var(--card-top) + 300px); overflow: hidden; pointer-events: none; transform-origin: bottom; }
+.scene { position: fixed; top: 0; left: 0; right: 0; max-width: var(--app-width); margin-inline: auto; z-index: 0; height: calc(var(--card-top) + 300px); overflow: hidden; pointer-events: none; transform-origin: top; }
 .scene > img { position: absolute; top: 0; right: 0; width: max(100%, calc(var(--card-top) / .665)); max-width: none; height: auto; }
 .scene-reading, .scene-fade, .scene-mist { position: absolute; inset: 0; }
 .scene-reading { background: linear-gradient(110deg, var(--scene-left) 0%, var(--scene-read-mid) 36%, transparent 76%), linear-gradient(to bottom, var(--scene-top) 0%, transparent 48%); }
@@ -110,7 +110,7 @@ a.zone:focus-visible path { stroke: var(--text); stroke-width: 7; }
 
 /* ---------- Création du programme ---------- */
 .goal { position: relative; isolation: isolate; --photo-h: calc(min(100vw, var(--app-width)) * .72 + var(--safe-t)); }
-.goal-photo { position: absolute; top: 0; left: calc(-1 * var(--s5)); right: calc(-1 * var(--s5)); z-index: -1; height: var(--photo-h); overflow: hidden; pointer-events: none; transform-origin: bottom; }
+.goal-photo { position: fixed; top: 0; left: 0; right: 0; max-width: var(--app-width); margin-inline: auto; z-index: -1; height: var(--photo-h); overflow: hidden; pointer-events: none; transform-origin: top; }
 .goal-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .goal-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 40%, var(--scene-bench-b) 62%, var(--scene-bench-c) 80%, var(--ink-0) 99%); }
 .goal-top { display: flex; flex-direction: column; justify-content: space-between; min-height: var(--photo-h); padding-top: calc(var(--safe-t) + var(--s1)); }
