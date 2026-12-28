@@ -1,0 +1,178 @@
+/* ---------- En-tête et onglets ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s3);
+  min-height: calc(var(--topbar) + var(--safe-t));
+  padding: calc(var(--safe-t) + var(--s1)) var(--s5) var(--s1);
+  background: var(--scrim);
+}
+.topbar h1 { flex: 1; min-width: 0; font-size: var(--t-title); }
+/* Montagne fixe derrière tous les écrans, sauf l'accueil et Corps qui ont la leur */
+.app-backdrop { display: none; position: fixed; top: 0; left: 50%; z-index: -1; width: 100%; max-width: var(--app-width); height: calc(100vh + var(--gap)); height: calc(100lvh + var(--gap)); transform: translateX(-50%); overflow: hidden; pointer-events: none; }
+.has-backdrop .app-backdrop { display: block; }
+.app-backdrop img { width: 100%; height: 70%; object-fit: cover; object-position: 50% 0; }
+.app-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, var(--fade-1) 0%, var(--fade-2) 26%, var(--ink-0) 68%); }
+.has-root-title .app-backdrop::after { background: linear-gradient(to bottom, var(--scene-top) 0%, var(--fade-1) 22%, var(--ink-0) 58%); } /* onglets : photo plus claire derrière le titre */
+.has-backdrop .topbar { background: none; transition: background-color var(--quick); }
+.has-backdrop.is-scrolled .topbar:not(.is-root) { background: var(--scrim); }
+/* Pages d'onglet : le titre est posé sur le décor (bois et plantes) */
+.topbar.is-root { position: relative; align-items: flex-end; min-height: calc(148px + var(--safe-t)); padding-bottom: 0; background: none; }
+.topbar.is-root h1 { position: relative; z-index: 1; font-size: var(--t-display); }
+.back { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; margin-left: -4px; padding-right: var(--s2); color: var(--wood); white-space: nowrap; }
+.back .icon { transform: rotate(180deg); }
+
+.tabbar {
+  position: fixed; bottom: calc(-1 * var(--gap)); left: 50%; z-index: 30; transform: translateX(-50%);
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 100%; max-width: var(--app-width);
+  padding-bottom: var(--safe-b);
+  background: var(--tab-glass); border-top: 1px solid var(--edge);
+}
+.tab { position: relative; display: grid; justify-items: center; align-content: center; gap: var(--s1); height: var(--tabbar); color: var(--text-2); font-size: 0.6875rem; }
+.tab .icon { width: 24px; height: 24px; }
+.tab.is-active { color: var(--wood); font-weight: var(--w-strong); }
+.tab.is-arriving .icon { animation: tab-pop 460ms var(--ease); }
+@keyframes tab-pop { 40% { transform: scale(1.28) translateY(-2px); } }
+/* Pastille dorée de l'onglet ouvert. --tab : son rang, avec des virgules pendant un glissement */
+.tab-mark { position: absolute; top: -1px; left: 0; width: 20%; height: calc(var(--tabbar) + 1px); transform: translateX(calc(var(--tab, 0) * 100%)); transition: transform var(--move) var(--ease); }
+.is-swiping .tab-mark { transition: none; }
+.tab-mark::before { content: ""; position: absolute; top: 0; left: 50%; width: 36px; height: 3px; margin-left: -18px; background: var(--wood); border-radius: 0 0 3px 3px; box-shadow: 0 2px 14px var(--wood); }
+.tab-mark::after { content: ""; position: absolute; inset: 7px 6px 5px; background: var(--wood-soft); border-radius: var(--r-choice); }
+
+/* Barre "Séance en cours", visible partout hors de la séance */
+.session-bar {
+  position: fixed; left: 50%; bottom: calc(var(--tabbar) + var(--safe-b) + var(--s2) - var(--gap)); z-index: 29; transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--s3);
+  width: calc(100% - 2 * var(--s3)); max-width: calc(var(--app-width) - 2 * var(--s3)); min-height: 60px;
+  padding: var(--s2) var(--s4);
+  background: linear-gradient(to bottom, var(--panel-2), var(--panel)); color: var(--panel-text); border: 1px solid var(--edge); border-radius: var(--r-panel); box-shadow: var(--shadow-float);
+}
+.session-bar > .icon { width: 28px; height: 28px; color: var(--wood); }
+.session-bar-text { flex: 1; min-width: 0; line-height: 1.25; }
+.session-bar-text span { display: block; color: var(--panel-text-2); font-size: var(--t-small); }
+.session-bar-go { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding-left: var(--s3); border-left: 1px solid var(--line-strong); color: var(--wood); font-weight: var(--w-strong); }
+@media (max-width: 359px) { .session-bar > .icon { display: none; } }
+
+/* ---------- Boutons ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  width: 100%; min-height: 52px; padding: var(--s2) var(--s5);
+  border: 1px solid transparent; border-radius: var(--r-full);
+  font-weight: var(--w-strong); text-align: center;
+  transition: background-color var(--quick), transform var(--quick);
+}
+.btn:active { transform: scale(0.98); }
+.btn-primary { background: var(--wood); color: var(--on-wood); }
+.btn-primary:hover, .btn-primary:active { background: var(--wood-press); }
+.btn:disabled { background: var(--ink-2); color: var(--text-2); cursor: not-allowed; transform: none; }
+.btn-secondary { background: var(--ink-2); color: var(--text); border-color: var(--line-strong); }
+.btn-secondary:hover { background: var(--line); }
+.btn-outline { background: transparent; color: var(--text); border-color: var(--line-strong); }
+.btn-outline:hover { background: var(--ink-2); }
+.btn-danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+.btn-danger:hover { background: var(--danger-soft); }
+.panel .btn-secondary { background: var(--panel-2); color: var(--panel-text); border-color: var(--edge); }
+.link { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0; border: 0; background: none; color: var(--wood); font-weight: var(--w-strong); }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.panel .link { color: var(--wood); }
+.link.is-danger { color: var(--danger); }
+.actions { display: grid; gap: var(--s3); }
+.actions-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+
+/* ---------- Structure ---------- */
+.section { margin-top: var(--s6); }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s2); }
+.section > h2 { margin-bottom: var(--s2); }
+.panel { padding: var(--s5); background: var(--panel); color: var(--panel-text); border: 1px solid var(--edge); border-radius: var(--r-panel); }
+.panel .muted { color: var(--panel-text-2); }
+.box { padding: var(--s4); background: var(--ink-1); border: 1px solid var(--edge); border-radius: var(--r-panel); }
+.block.note { color: var(--text-2); }
+.note { padding: var(--s4); background: var(--ink-1); border: 1px solid var(--edge); border-radius: var(--r-panel); color: var(--text-2); }
+.note .link { margin-bottom: calc(-1 * var(--s2)); }
+
+/* Respirations entre un texte et ce qui le suit */
+h2 + .field { margin-top: var(--s3); }
+h1 + p, h2 + p { margin-top: var(--s1); }
+.view p + p, .panel p + p { margin-top: var(--s2); }
+p + .segments { margin-top: var(--s3); }
+p + .btn, p + .actions, p + .actions-2, .actions-2 ~ p { margin-top: var(--s4); }
+details > .field:first-of-type { margin-top: var(--s2); }
+
+/* Liste : lignes séparées par un filet */
+.list { border-top: 1px solid var(--line); }
+.row {
+  display: flex; align-items: center; gap: var(--s3);
+  width: 100%; min-height: 60px; padding: var(--s3) 0;
+  border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left;
+}
+.row-main { flex: 1; min-width: 0; overflow-wrap: break-word; line-height: 1.3; }
+.row-title { display: block; font-weight: var(--w-strong); }
+.row-sub { display: block; margin-top: 2px; color: var(--text-2); font-size: var(--t-small); }
+.row-value { flex: none; font-family: var(--font-figures); font-weight: var(--w-strong); font-size: var(--t-lead); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.row > .icon { flex: none; color: var(--text-2); }
+a.row:hover .row-title, button.row:hover .row-title { color: var(--wood); }
+
+/* Pastille d'état */
+.tag { display: inline-block; flex: none; padding: 4px 12px; border-radius: var(--r-full); background: var(--ink-2); color: var(--text-2); font-size: var(--t-small); white-space: nowrap; }
+.tag-done { background: var(--leaf-soft); color: var(--leaf); }
+.tag-danger { background: var(--danger-soft); color: var(--danger); }
+.tag-wood { background: var(--wood); color: var(--on-wood); }
+
+/* Choix exclusif : durée, unité, sous-pages de Progrès */
+.segments { display: flex; gap: 4px; padding: 4px; background: var(--ink-1); border: 1px solid var(--line); border-radius: var(--r-full); }
+.segments > * {
+  flex: 1; display: grid; place-items: center; min-width: 0; min-height: 44px; padding: 0 var(--s1);
+  border: 0; border-radius: var(--r-full); background: none; color: var(--text-2); font-size: var(--t-small); font-weight: var(--w-strong); white-space: nowrap;
+  transition: background-color var(--quick), color var(--quick);
+}
+.segments > .is-active { background: var(--wood); color: var(--on-wood); }
+
+
+/* ---------- Chiffres et graphiques ---------- */
+.meter { display: block; height: 6px; margin-top: var(--s2); background: var(--ink-2); border-radius: var(--r-full); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--wood); border-radius: inherit; transform-origin: left; }
+
+/* ---------- Formulaires ---------- */
+.field { display: grid; gap: var(--s2); margin-bottom: var(--s4); }
+.field > label, .field > .label { color: var(--text-2); font-size: var(--t-small); }
+.input {
+  width: 100%; min-height: 50px; padding: var(--s2) var(--s4);
+  background: var(--ink-1); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-control); font-size: 1rem;
+}
+.input::placeholder { color: var(--text-2); }
+.input:hover { border-color: var(--text-2); }
+
+/* ---------- États vides ---------- */
+.empty { display: grid; gap: var(--s3); justify-items: start; }
+.empty-photo { width: 100%; height: 200px; object-fit: cover; object-position: 18% 52%; border-radius: var(--r-panel); }
+.empty p { color: var(--text-2); max-width: 45ch; }
+
+/* ---------- Messages et repos ---------- */
+.toast-root { position: fixed; left: 50%; bottom: calc(var(--tabbar) + var(--safe-b) + var(--s4) - var(--gap)); z-index: 60; transform: translateX(-50%); display: grid; gap: var(--s2); width: calc(100% - 2 * var(--s5)); max-width: 440px; pointer-events: none; }
+body.full .toast-root { bottom: auto; top: calc(var(--safe-t) + 64px); } /* en séance : jamais sur le bouton */
+body.has-session .toast-root { bottom: calc(var(--tabbar) + var(--safe-b) + 84px - var(--gap)); }
+.toast { padding: var(--s3) var(--s4); background: var(--ink-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-control); animation: rise var(--move) var(--ease); transition: opacity var(--move); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+
+/* ---------- Code couleur des muscles ---------- */
+.fam-poitrine { --fam: var(--poitrine); --fam-soft: var(--poitrine-soft); }
+.fam-dos { --fam: var(--dos); --fam-soft: var(--dos-soft); }
+.fam-bras { --fam: var(--bras); --fam-soft: var(--bras-soft); }
+.fam-abdos { --fam: var(--abdos); --fam-soft: var(--abdos-soft); }
+.fam-jambes { --fam: var(--jambes); --fam-soft: var(--jambes-soft); }
+.fam-cardio { --fam: var(--cardio); --fam-soft: var(--cardio-soft); }
+.fam-autre { --fam: var(--text-2); --fam-soft: var(--ink-2); }
+.tags { display: flex; flex-wrap: wrap; gap: var(--s1); margin-top: var(--s2); }
+.fam-tag { background: var(--fam-soft); color: var(--fam); font-weight: var(--w-strong); }
+
+.fam-title { color: var(--fam); }
+
+/* Bloc : regroupe ce qui va ensemble. La barre du haut porte la couleur de la famille. */
+.block { margin-top: var(--s4); padding: var(--s4); background: var(--ink-1); border: 1px solid var(--edge); border-radius: var(--r-panel); overflow: hidden; }
+.block.fam { background: linear-gradient(var(--fam), var(--fam)) top / 100% 5px no-repeat var(--ink-1); }
+.block > .list { border-top: 0; margin-bottom: calc(-1 * var(--s3)); }
+.block > .list > :last-child, .block > .list > :last-child > .row:last-child { border-bottom: 0; }
+.block.is-danger { background: var(--danger-soft); }
+
+.block > .row:last-child { padding-bottom: 0; border-bottom: 0; }
