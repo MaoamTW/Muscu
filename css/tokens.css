@@ -1,113 +1,71 @@
-/*
-  FORGE — Design tokens (v3 — Glassmorphism violet/magenta)
-  Direction validée : fond sombre dégradé + cartes en verre (blur, bordure
-  fine, ombre douce, coins très arrondis) + dégradé violet → magenta comme
-  identité de marque (logo FORGE). Police système (SF Pro sur iPhone) pour
-  une sensation native, garantissant aussi le rendu 100% hors-ligne dès la
-  première ouverture.
-*/
-
+/* Hallmark · shape: app screen · theme: custom · idea: "salle de sport au crépuscule, face aux montagnes" · fonts: Avenir Next + DIN Alternate (police système, hors ligne) */
+/* critique · l'or = appuyer ou à faire maintenant, le vert = fait, la photo se fond dans le noir */
+/* waive 7b · blanc pur demandé par Mao */
+/* waive 56 · .topbar et .session-top ne sont jamais affichés ensemble (voir app.js, header: "none") */
 :root {
-  /* Fond (dégradé sombre très discret, teinte violette, voir base.css pour son application) */
-  --bg-start: #0A0710;
-  --bg-mid: #120B1C;
-  --bg-end: #170F22;
-
-  /* Verre (glassmorphism) */
-  --glass-bg: rgba(255, 255, 255, 0.06);
-  --glass-bg-strong: rgba(255, 255, 255, 0.09);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-border-soft: rgba(255, 255, 255, 0.08);
-  --glass-highlight: rgba(255, 255, 255, 0.06);
-  --glass-blur: 22px;
-
-  /* Surfaces "solides" restantes (inputs, éléments internes) */
-  --surface: rgba(255, 255, 255, 0.05);
-  --surface-alt: rgba(255, 255, 255, 0.08);
-  --surface-hover: rgba(255, 255, 255, 0.12);
-  --border: rgba(255, 255, 255, 0.14);
-  --border-soft: rgba(255, 255, 255, 0.08);
-
-  /* Texte */
-  --text-primary: #FFFFFF;
-  --text-secondary: #B9BAC2;
-  --text-tertiary: #82838C;
-
-  /* Accents */
-  --accent: #C026D3;               /* magenta — unique couleur d'action */
-  --accent-strong: #E879C9;
-  --accent-soft: rgba(192, 38, 211, 0.16);
-  --accent-2: #A78BFA;             /* violet clair — données secondaires uniquement */
-  --accent-2-soft: rgba(167, 139, 250, 0.16);
-  --success: #34D399;
-  --success-soft: rgba(52, 211, 153, 0.16);
-  --danger: #FF5470;
-  --danger-soft: rgba(255, 84, 112, 0.16);
-
-  /* Dégradés signature */
-  --gradient-forge: linear-gradient(135deg, #8B5CF6 0%, #EC4899 100%);
-  --gradient-steel: linear-gradient(135deg, #A78BFA 0%, #D8B4FE 100%);
-
-  /* Typographie */
-  --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
-    "Helvetica Neue", Arial, sans-serif;
-  --font-mono-nums: "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif;
-
-  --fs-display: 2.5rem;
-  --fs-h1: 1.75rem;
-  --fs-h2: 1.25rem;
-  --fs-body: 1rem;
-  --fs-small: 0.875rem;
-  --fs-caption: 0.75rem;
-
-  --fw-regular: 400;
-  --fw-medium: 500;
-  --fw-semibold: 600;
-  --fw-bold: 700;
-  --fw-black: 800;
-
-  /* Espacement (échelle élargie pour une interface plus aérée) */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 14px;
-  --sp-4: 18px;
-  --sp-5: 24px;
-  --sp-6: 28px;
-  --sp-8: 36px;
-  --sp-10: 44px;
-  --sp-12: 56px;
-
-  /* Rayons — coins très arrondis, signature du style verre */
-  --radius-sm: 14px;
-  --radius-md: 20px;
-  --radius-lg: 26px;
-  --radius-pill: 999px;
-
-  /* Ombres douces et diffuses */
-  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.38);
-  --shadow-elevated: 0 20px 48px rgba(0, 0, 0, 0.5);
-  --shadow-accent-glow: 0 10px 28px rgba(192, 38, 211, 0.35);
-  --shadow-accent-glow-active: 0 6px 20px rgba(192, 38, 211, 0.55);
-
-  /* Transitions */
-  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --dur-fast: 160ms;
-  --dur-base: 280ms;
-  --dur-slow: 480ms;
-
-  /* Layout */
-  --app-max-width: 480px;
-  --header-height: 56px;
-  --tabbar-height: 84px;
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-top: env(safe-area-inset-top, 0px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --dur-fast: 0ms;
-    --dur-base: 0ms;
-    --dur-slow: 0ms;
-  }
+  color-scheme: dark;
+  --ink-0: #0a0a0a;
+  --ink-1: #161616;
+  --ink-2: #232321;
+  --line: #32322f;
+  --line-strong: #4b4b46;
+  --text: #ffffff;
+  --text-2: #b9b8b2;
+  --panel: #1c1c1b;
+  --panel-2: #2a2a28;
+  --panel-line: #3b3b38;
+  --panel-text: #ffffff;
+  --panel-text-2: #bdbcb6;
+  --wood: #f3b469;
+  --wood-press: #e0a056;
+  --wood-deep: #f3b469;
+  --wood-soft: #2b2013;
+  --on-wood: #17100a;
+  --leaf: #8dbb70;
+  --leaf-soft: #1c2817;
+  --on-leaf: #10190b;
+  --danger: #ff7a74;
+  --danger-soft: #331b18;
+  --danger-deep: #ff8f88;
+  --scrim: rgba(12, 12, 11, 0.94);
+  --fade-0: rgba(12, 12, 11, 0);
+  --fade-1: rgba(12, 12, 11, 0.55);
+  --fade-2: rgba(12, 12, 11, 0.78);
+  --edge: rgba(255,255,255,.14);
+  --glass: rgba(18,18,18,.82);
+  --tile-green: #171d19;
+  --tile-orange: #2c1a11;
+  --shadow-card: 0 18px 40px rgba(0,0,0,.45);
+  --scene-left: rgba(10,10,10,.42);
+  --scene-top: rgba(10,10,10,.12);
+  --scene-mist-a: rgba(190,180,165,.07);
+  --scene-mist-b: rgba(180,170,155,.09);
+  --week-idle: rgba(255,255,255,.28);
+  --tab-glass: #0e0e0e;
+  --bell-glass: rgba(10,10,10,.82);
+  --duration-idle: rgba(70,70,68,.72);
+  --scene-read-mid: rgba(10,10,10,.14);
+  --scene-bench-a: rgba(10,10,10,.12);
+  --scene-bench-b: rgba(10,10,10,.42);
+  --scene-bench-c: rgba(10,10,10,.78);
+  --time-glass: rgba(10,10,10,.68);
+  --greeting-bar: #f3e1c4;
+  --poitrine: #7fbdf2; --poitrine-soft: #14283a;
+  --dos: #46c2ae; --dos-soft: #0f2c28;
+  --bras: #ecd04f; --bras-soft: #302a10;
+  --abdos: #ea8fc0; --abdos-soft: #351f2c;
+  --jambes: #a58df5; --jambes-soft: #251e3b;
+  --cardio: #ff8a4c; --cardio-soft: #381d0f;
+  --zone-line: rgba(255,255,255,.55);
+  --shadow-text: 0 1px 6px rgba(0,0,0,.55);
+  --shadow-float: 0 12px 32px rgba(0,0,0,.45);
+  --font: "Avenir Next", "Avenir", "Segoe UI", Roboto, sans-serif;
+  --font-figures: "DIN Alternate", "Bahnschrift", "Avenir Next", Roboto, sans-serif;
+  --t-display: 2rem; --t-title: 1.375rem; --t-lead: 1.125rem; --t-body: 1rem; --t-small: .875rem;
+  --w-text: 500; --w-strong: 700;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 28px; --s7: 40px;
+  --r-control: 10px; --r-panel: 18px; --r-full: 999px;
+  --quick: 140ms; --move: 220ms; --ease: cubic-bezier(.2,.7,.2,1);
+  --app-width: 520px; --tabbar: 64px; --topbar: 52px;
+  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
 }

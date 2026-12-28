@@ -11,7 +11,6 @@ export function showToast(message, { duration = 2400 } = {}) {
   root.appendChild(el);
 
   setTimeout(() => {
-    el.style.transition = "opacity 200ms ease";
     el.style.opacity = "0";
     setTimeout(() => el.remove(), 200);
   }, duration);

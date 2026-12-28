@@ -13,6 +13,9 @@
  * d'exercices de remplacement (même groupe musculaire, équipement différent
  * si possible) proposés quand la machine n'est pas disponible.
  */
+import { BODY_EXERCISES } from "./bodyExercises.js";
+import { ZONES } from "./bodyZones.js";
+
 export const EQUIPMENT_LABELS = {
   barbell: "Barre libre",
   dumbbell: "Haltères",
@@ -77,13 +80,25 @@ export const EXERCISE_EQUIPMENT = {
   "Étirement triceps": { equipment: "mobility", muscleGroup: "Souplesse", alternatives: [] },
 };
 
+/** Exercices de l'onglet Corps : mêmes infos, avec les autres exercices de la zone en remplacement. */
+const FROM_ZONES = {};
+for (const [zoneId, modes] of Object.entries(BODY_EXERCISES)) {
+  for (const list of Object.values(modes)) {
+    for (const { name, equipment, holdSeconds } of list) {
+      FROM_ZONES[name] ??= {
+        equipment,
+        muscleGroup: ZONES[zoneId].group,
+        // même type d'effort : on ne remplace pas des répétitions par un maintien
+        alternatives: list.filter((ex) => ex.name !== name && Boolean(ex.holdSeconds) === Boolean(holdSeconds)).map((ex) => ex.name),
+      };
+    }
+  }
+}
+
 /** Retourne les infos d'équipement d'un exercice (avec une valeur par défaut si absent). */
 export function getEquipmentInfo(exerciseName) {
   return (
-    EXERCISE_EQUIPMENT[exerciseName] || {
-      equipment: "bodyweight",
-      muscleGroup: "Autre",
-      alternatives: [],
-    }
+    EXERCISE_EQUIPMENT[exerciseName] ||
+    FROM_ZONES[exerciseName] || { equipment: "bodyweight", muscleGroup: "Autre", alternatives: [] }
   );
 }

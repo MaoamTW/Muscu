@@ -1,103 +1,37 @@
 import { getProfile } from "../state.js";
-import { navigateTo } from "../router.js";
-import { ensureProgramForObjective, generateProgram } from "../engine/programGenerator.js";
-import { showToast } from "../components/toast.js";
+import { ensureProgramForObjective } from "../engine/programGenerator.js";
+import { renderEmpty, plural } from "../components/ui.js";
+import { escapeHtml } from "../units.js";
+import { familyTags, exerciseTag } from "../data/families.js";
 
-function formatExercise(ex) {
-  if (ex.durationMinutes) {
-    return `${ex.durationMinutes} min`;
-  }
-  if (ex.holdSeconds) {
-    return `${ex.sets} x ${ex.holdSeconds}s maintien`;
-  }
-  const parts = [`${ex.sets} x ${ex.reps}`];
-  if (ex.restSeconds) parts.push(`repos ${ex.restSeconds}s`);
-  return parts.join(" · ");
+/** Remplace les raccourcis des modèles ("/ semaine", "A → B") par une phrase lisible. */
+const readable = (text) => String(text ?? "").replace(/ \/ semaine/g, " par semaine").replace(/ → /g, ", ");
+
+function restLabel(seconds) {
+  const value = Number(seconds);
+  if (!Number.isFinite(value) || value <= 0) return "";
+  return value % 60 === 0 ? `Repos ${value / 60} min` : `Repos ${value} s`;
 }
 
-export async function render(container) {
-  const profile = await getProfile();
+function exerciseContent(ex) {
+  const sets = Number(ex.sets) || 0;
+  const note = ex.note ? escapeHtml(ex.note) : "";
+  if (Number(ex.durationMinutes) > 0) return { value: `${ex.durationMinutes} min`, sub: note };
+  if (Number(ex.holdSeconds) > 0) return { value: `${sets} × ${ex.holdSeconds} s`, sub: [note, restLabel(ex.restSeconds)].filter(Boolean).join(", ") };
+  const reps = String(ex.reps ?? "");
+  const legMatch = reps.match(/^(\d+(?:[\-‑]\d+)?)\s+par jambe$/i);
+  return { value: `${sets} × ${legMatch ? legMatch[1] : reps}`, sub: [note, legMatch ? "par jambe" : "", restLabel(ex.restSeconds)].filter(Boolean).join(", ") };
+}
 
+export async function render(container, param) {
+  const profile = await getProfile();
   if (!profile.objective) {
-    container.innerHTML = `
-      <div class="empty-state" style="margin-top: var(--sp-6);">
-        <div class="empty-icon"><span class="icon icon-target"></span></div>
-        <h3>Aucun objectif défini</h3>
-        <p>Choisis un objectif pour recevoir automatiquement un programme adapté.</p>
-        <button class="btn btn-primary" id="go-onboarding">Choisir un objectif</button>
-      </div>
-    `;
-    container.querySelector("#go-onboarding").addEventListener("click", () => navigateTo("onboarding"));
+    container.innerHTML = renderEmpty({ title: "Aucun objectif", text: "Choisis ton objectif pour créer ton programme.", href: "#/onboarding", action: "Choisir un objectif" });
     return;
   }
-
   const program = await ensureProgramForObjective(profile.objective);
-
   container.innerHTML = `
-    <div class="card">
-      <div class="header-row">
-        <div>
-          <span class="page-eyebrow">Objectif actuel</span>
-          <div class="card-title">${program.objectiveLabel}</div>
-          <div class="card-sub">${program.frequencyLabel}</div>
-        </div>
-        <button class="icon-btn" id="change-objective" aria-label="Changer d'objectif">
-          <span class="icon icon-target"></span>
-        </button>
-      </div>
-      <p class="card-sub" style="margin-top: var(--sp-3);">${program.description}</p>
-    </div>
-
-    <div class="section">
-      <div class="section-title">Programme généré</div>
-      ${program.days
-        .map(
-          (day) => `
-        <div class="exercise-block">
-          <div class="exercise-block-header">
-            <span class="list-row-title">${day.name}</span>
-            <span class="badge badge-steel">${day.exercises.length} exercice${day.exercises.length > 1 ? "s" : ""}</span>
-          </div>
-          <ul>
-            ${day.exercises
-              .map(
-                (ex) => `
-              <li class="list-row">
-                <div>
-                  <div class="list-row-title">${ex.name}${ex.note ? ` <span class="card-sub">(${ex.note})</span>` : ""}</div>
-                  <div class="list-row-sub">${formatExercise(ex)}</div>
-                </div>
-              </li>
-            `
-              )
-              .join("")}
-          </ul>
-        </div>
-      `
-        )
-        .join("")}
-    </div>
-
-    ${
-      program.note
-        ? `<div class="section">
-             <div class="empty-state" style="text-align:left; padding: var(--sp-4);">
-               <p style="margin-bottom:0;">💡 ${program.note}</p>
-             </div>
-           </div>`
-        : ""
-    }
-
-    <div class="section">
-      <button class="btn btn-secondary" id="regenerate-program">Régénérer le programme</button>
-    </div>
-  `;
-
-  container.querySelector("#change-objective").addEventListener("click", () => navigateTo("onboarding"));
-
-  container.querySelector("#regenerate-program").addEventListener("click", async () => {
-    await generateProgram(profile.objective);
-    showToast("Programme régénéré");
-    render(container);
-  });
+    <section class="block"><h2>${escapeHtml(program.objectiveLabel)}</h2><p class="muted">${escapeHtml(readable(program.frequencyLabel))}</p><p>${escapeHtml(program.description)}</p>${program.note ? `<p class="muted">${escapeHtml(readable(program.note))}</p>` : ""}<a class="link" href="#/onboarding">Changer d'objectif</a></section>
+    ${(program.days || []).map((day) => `<section class="block"><div class="section-head"><h2>${escapeHtml(day.name)}</h2><span class="muted">${plural((day.exercises || []).length, "exercice")}</span></div>${familyTags(day.exercises)}<ul class="list">${(day.exercises || []).map((ex) => { const content = exerciseContent(ex); return `<li class="row"><div class="row-main"><span class="row-title">${escapeHtml(ex.name)}</span>${content.sub ? `<span class="row-sub">${content.sub}</span>` : ""}<span class="tags">${exerciseTag(ex.name)}</span></div><span class="row-value">${escapeHtml(content.value)}</span></li>`; }).join("")}</ul></section>`).join("")}
+    <a class="row" href="#/exercises"><span class="row-main"><span class="row-title">Tous les exercices</span></span><span class="icon icon-chevron"></span></a>`;
 }

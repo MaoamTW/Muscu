@@ -16,6 +16,10 @@ function getContext() {
   return audioCtx;
 }
 
+export function unlockAudio() {
+  try { const ctx = getContext(); if (ctx?.state === "suspended") ctx.resume(); } catch {}
+}
+
 function beep(ctx, freq, startTime, duration) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -43,3 +47,6 @@ export function playRestEndSound() {
     // Audio non disponible/bloqué — pas bloquant pour le reste de l'app.
   }
 }
+
+// iOS n'autorise le son qu'après un premier geste de l'utilisateur.
+document.addEventListener("pointerup", unlockAudio, { once: true });

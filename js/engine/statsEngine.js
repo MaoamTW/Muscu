@@ -7,13 +7,15 @@
  * Entièrement local, aucun appel réseau.
  */
 import { dbGetAll } from "../db.js";
+import { getEquipmentInfo } from "../data/equipment.js";
+import { targetReps } from "../units.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function startOfDay(date) {
+/** Numéro du jour calendaire local (insensible aux changements d'heure). */
+function dayNumber(date) {
   const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
-  return d;
+  return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS);
 }
 
 function isoWeekKey(date) {
@@ -25,12 +27,15 @@ function isoWeekKey(date) {
   return `${d.getUTCFullYear()}-S${String(weekNo).padStart(2, "0")}`;
 }
 
-/** Volume soulevé (kg) sur les séries réussies d'un exercice "en répétitions". */
+/**
+ * Volume (kg) = poids × répétitions des séries réussies. Les anciennes séances
+ * n'enregistraient pas les répétitions : on prend la borne basse de la cible.
+ */
 function exerciseVolume(ex) {
   if (!ex.sets) return 0;
   return ex.sets.reduce((sum, set) => {
     const counts = ex.type === "reps" ? set.status === "easy" || set.status === "hard" : Boolean(set.validated);
-    return counts ? sum + (Number(set.weight) || 0) : sum;
+    return counts ? sum + (Number(set.weight) || 0) * (Number(set.reps) || targetReps(set.targetLabel)) : sum;
   }, 0);
 }
 
@@ -38,26 +43,23 @@ function sessionVolume(session) {
   return (session.exercises || []).reduce((sum, ex) => sum + exerciseVolume(ex), 0);
 }
 
-/** Calcule la série de séances consécutives (streak), en jours calendaires distincts. */
-function computeStreak(sessions) {
-  if (sessions.length === 0) return 0;
-
-  const days = [...new Set(sessions.map((s) => startOfDay(s.startedAt).getTime()))].sort((a, b) => b - a);
-
-  const today = startOfDay(new Date()).getTime();
-  const mostRecent = days[0];
-  // Le streak est rompu si la dernière séance remonte à plus d'un jour.
-  if (today - mostRecent > DAY_MS) return 0;
-
-  let streak = 1;
-  for (let i = 0; i < days.length - 1; i++) {
-    if (days[i] - days[i + 1] === DAY_MS) {
-      streak += 1;
-    } else {
-      break;
-    }
+/** Nombre de jours calendaires consécutifs avec une séance, jusqu'à aujourd'hui ou hier. */
+export function computeStreak(sessions) {
+  const days = new Set(sessions.map((s) => dayNumber(s.startedAt)));
+  const today = dayNumber(new Date());
+  let day = days.has(today) ? today : today - 1;
+  let streak = 0;
+  while (days.has(day)) {
+    streak += 1;
+    day -= 1;
   }
   return streak;
+}
+
+/** Séances de la semaine en cours (du lundi au dimanche). */
+export function sessionsThisWeek(sessions) {
+  const week = isoWeekKey(new Date());
+  return sessions.filter((s) => isoWeekKey(new Date(s.startedAt)) === week);
 }
 
 /** Regroupe un total (volume ou nombre de séances) par semaine ISO ou par mois. */
@@ -75,7 +77,7 @@ function weeklyProgression(sessions) {
   const now = new Date();
   const weeks = [];
   for (let i = 7; i >= 0; i--) {
-    const d = new Date(now.getTime() - i * 7 * DAY_MS);
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i * 7);
     weeks.push(isoWeekKey(d));
   }
   const volumeByWeek = groupByPeriod(sessions, isoWeekKey, sessionVolume);
@@ -122,7 +124,7 @@ async function muscleGroupBreakdown(sessions) {
     for (const ex of s.exercises || []) {
       const volume = exerciseVolume(ex);
       if (volume <= 0) continue;
-      const group = groupByName.get(ex.name) || "Autre";
+      const group = groupByName.get(ex.name) || getEquipmentInfo(ex.name).muscleGroup;
       volumeByGroup.set(group, (volumeByGroup.get(group) || 0) + volume);
     }
   }
@@ -136,7 +138,7 @@ async function muscleGroupBreakdown(sessions) {
  * Records personnels : la charge maximale jamais soulevée (série réussie),
  * par exercice, recalculée directement depuis l'historique des séances.
  */
-function personalRecords(sessions) {
+export function personalRecords(sessions) {
   const sorted = [...sessions].sort((a, b) => new Date(a.startedAt) - new Date(b.startedAt));
   const bestByExercise = new Map();
 

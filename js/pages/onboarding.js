@@ -3,77 +3,12 @@ import { getProfile, updateProfile } from "../state.js";
 import { navigateTo } from "../router.js";
 import { showToast } from "../components/toast.js";
 import { generateProgram } from "../engine/programGenerator.js";
+import { parseNumber, toKg, weightInputValue, escapeHtml } from "../units.js";
 
-function weightOptions(selectedWeight) {
-  const options = [];
-  for (let w = 40; w <= 150; w += 5) {
-    options.push(`<option value="${w}" ${w === selectedWeight ? "selected" : ""}>${w} kg</option>`);
-  }
-  return options.join("");
-}
-
-export async function render(container) {
-  const profile = await getProfile();
-  let selected = profile.objective;
-  const defaultWeight = profile.bodyWeightKg || 70;
-
-  container.innerHTML = `
-    <div class="onboarding-intro">
-      <div class="brand-mark"></div>
-      <h1>Choisis ton objectif</h1>
-      <p>Un programme complet est généré automatiquement selon ton choix, avec des charges de départ adaptées à ton poids.</p>
-    </div>
-
-    <div class="field">
-      <label for="body-weight">Ton poids</label>
-      <select id="body-weight">
-        ${weightOptions(defaultWeight)}
-      </select>
-    </div>
-
-    ${OBJECTIVE_GROUPS.map(
-      (group) => `
-      <div class="objective-group-title">${group.title}</div>
-      <div class="objective-grid" data-group>
-        ${group.items
-          .map(
-            (item) => `
-          <button class="objective-card ${selected === item.id ? "is-selected" : ""}" data-objective="${item.id}">
-            <span class="obj-emoji">${item.emoji}</span>
-            <span class="obj-name">${item.label}</span>
-          </button>
-        `
-          )
-          .join("")}
-      </div>
-    `
-    ).join("")}
-
-    <div style="height: 96px;"></div>
-
-    <div class="onboarding-footer">
-      <button class="btn btn-primary" id="confirm-objective" ${selected ? "" : "disabled"}>
-        Continuer
-      </button>
-    </div>
-  `;
-
-  container.querySelectorAll("[data-objective]").forEach((card) => {
-    card.addEventListener("click", () => {
-      selected = card.dataset.objective;
-      container.querySelectorAll("[data-objective]").forEach((c) => c.classList.remove("is-selected"));
-      card.classList.add("is-selected");
-      const confirmBtn = container.querySelector("#confirm-objective");
-      confirmBtn.disabled = false;
-    });
-  });
-
-  container.querySelector("#confirm-objective").addEventListener("click", async () => {
-    const objective = findObjectiveById(selected);
-    const bodyWeightKg = Number(container.querySelector("#body-weight").value);
-    await updateProfile({ objective: selected, objectiveLabel: objective?.label ?? selected, bodyWeightKg });
-    await generateProgram(selected);
-    showToast(`Objectif "${objective?.label}" enregistré — programme généré`);
-    navigateTo("program");
-  });
+export async function render(container, param) {
+  const profile = await getProfile(); let selected = profile.objective; const unit = profile.unit === "lb" ? "lb" : "kg"; const firstLaunch = !profile.objective;
+  const title = firstLaunch ? "h1" : "h2";
+  container.innerHTML = `${firstLaunch ? '<div class="welcome"><img src="images/salle.webp" alt="" /></div>' : ""}<section><${title}>Quel est ton objectif ?</${title}><p class="muted">Ton programme est créé à partir de ton choix. Ton poids sert à estimer tes premières charges.</p></section><div class="field section"><label for="body-weight">Ton poids (${unit})</label><input class="input" id="body-weight" type="text" inputmode="decimal" autocomplete="off" value="${weightInputValue(profile.bodyWeightKg, unit)}" /></div>${OBJECTIVE_GROUPS.map((group, index) => `<section class="section"><h2>${index === 0 ? "Par résultat" : "Par zone du corps"}</h2><div class="choice">${group.items.map((item) => `<button type="button" data-objective="${escapeHtml(item.id)}" aria-pressed="${selected === item.id}" class="${selected === item.id ? "is-selected" : ""}">${escapeHtml(item.label)}</button>`).join("")}</div></section>`).join("")}<div class="sticky-action"><button class="btn btn-primary" id="confirm-objective" ${selected ? "" : "disabled"}>${firstLaunch ? "Créer mon programme" : "Changer de programme"}</button></div>`;
+  container.querySelectorAll("[data-objective]").forEach((button) => button.addEventListener("click", () => { selected = button.dataset.objective; container.querySelectorAll("[data-objective]").forEach((item) => { const active = item === button; item.classList.toggle("is-selected", active); item.setAttribute("aria-pressed", String(active)); }); container.querySelector("#confirm-objective").disabled = false; }));
+  container.querySelector("#confirm-objective").addEventListener("click", async () => { const weight = parseNumber(container.querySelector("#body-weight").value); const bodyWeightKg = weight === null || weight === "" ? null : toKg(weight, unit); if (bodyWeightKg === null || bodyWeightKg < 30 || bodyWeightKg > 250) return showToast("Entre un poids entre 30 et 250 kg"); const objective = findObjectiveById(selected); if (!objective) return; await updateProfile({ objective: selected, objectiveLabel: objective.label, bodyWeightKg }); await generateProgram(selected); showToast("Programme créé"); navigateTo("home"); });
 }

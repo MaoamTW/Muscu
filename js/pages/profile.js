@@ -1,130 +1,26 @@
-import { getProfile, updateProfile } from "../state.js";
-import { exportAllData, importAllData, dbResetAll } from "../db.js";
-import { clearProfileCache } from "../state.js";
+import { getProfile, updateProfile, clearProfileCache } from "../state.js";
+import { exportAllData, importAllData, validateImport, dbResetAll } from "../db.js";
 import { showToast } from "../components/toast.js";
 import { navigateTo } from "../router.js";
+import { escapeHtml, parseNumber, toKg, weightInputValue } from "../units.js";
+import { discardActiveSession } from "./sessionActive.js";
+import { seedDefaultExercisesIfNeeded } from "../seed.js";
 
-export async function render(container) {
-  const profile = await getProfile();
-  const initial = (profile.firstName || "?").charAt(0).toUpperCase();
+const LAST_EXPORT_KEY = "forge-last-export-at", MAX_FILE_BYTES = 20 * 1024 * 1024;
+const dateTime = (iso) => new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const lastExport = () => localStorage.getItem(LAST_EXPORT_KEY) ? `Dernière sauvegarde : ${dateTime(localStorage.getItem(LAST_EXPORT_KEY))}` : "Aucune sauvegarde faite sur cet appareil.";
 
-  const weightOptionsHtml = Array.from({ length: (150 - 40) / 5 + 1 }, (_, i) => 40 + i * 5)
-    .map((w) => `<option value="${w}" ${w === profile.bodyWeightKg ? "selected" : ""}>${w} kg</option>`)
-    .join("");
-
-  container.innerHTML = `
-    <div class="profile-avatar">${initial}</div>
-
-    <div class="card">
-      <div class="field">
-        <label for="first-name">Prénom</label>
-        <input type="text" id="first-name" value="${profile.firstName || ""}" placeholder="Ton prénom" />
-      </div>
-
-      <div class="field">
-        <label for="body-weight">Ton poids</label>
-        <select id="body-weight">
-          ${weightOptionsHtml}
-        </select>
-      </div>
-
-      <div class="field">
-        <label>Unité de poids</label>
-        <div class="segmented">
-          <button data-unit="kg" class="${profile.unit === "kg" ? "is-active" : ""}">kg</button>
-          <button data-unit="lb" class="${profile.unit === "lb" ? "is-active" : ""}">lb</button>
-        </div>
-      </div>
-
-      <button class="btn btn-primary" id="save-profile">Enregistrer</button>
-    </div>
-
-    <div class="section">
-      <div class="section-title">Objectif</div>
-      <div class="card">
-        <div class="header-row">
-          <div>
-            <div class="card-title">${profile.objectiveLabel ?? "Non défini"}</div>
-            <div class="card-sub">Modifie ton objectif à tout moment</div>
-          </div>
-          <button class="btn-ghost" id="change-objective">Changer</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="section">
-      <div class="section-title">Données locales</div>
-      <p class="card-sub" style="margin-bottom: var(--sp-4);">
-        Toutes tes données restent uniquement sur cet appareil. Utilise l'export pour en garder une copie de sauvegarde.
-      </p>
-      <div class="btn-block-row">
-        <button class="btn btn-secondary" id="export-data"><span class="icon icon-export"></span> Exporter</button>
-        <button class="btn btn-secondary" id="import-data"><span class="icon icon-import"></span> Importer</button>
-      </div>
-      <input type="file" id="import-file" accept="application/json" style="display:none;" />
-    </div>
-
-    <div class="section">
-      <button class="btn btn-danger" id="reset-data">Réinitialiser toutes les données</button>
-    </div>
-  `;
-
-  container.querySelectorAll("[data-unit]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      container.querySelectorAll("[data-unit]").forEach((b) => b.classList.remove("is-active"));
-      btn.classList.add("is-active");
-    });
-  });
-
-  container.querySelector("#save-profile").addEventListener("click", async () => {
-    const firstName = container.querySelector("#first-name").value.trim();
-    const unit = container.querySelector(".is-active")?.dataset.unit || "kg";
-    const bodyWeightKg = Number(container.querySelector("#body-weight").value);
-    await updateProfile({ firstName, unit, bodyWeightKg });
-    showToast("Profil enregistré");
-    render(container);
-  });
-
-  container.querySelector("#change-objective").addEventListener("click", () => navigateTo("onboarding"));
-
-  container.querySelector("#export-data").addEventListener("click", async () => {
-    const data = await exportAllData();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const dateStr = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `forge-sauvegarde-${dateStr}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("Export généré");
-  });
-
-  const importInput = container.querySelector("#import-file");
-  container.querySelector("#import-data").addEventListener("click", () => importInput.click());
-  importInput.addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const data = JSON.parse(text);
-      await importAllData(data);
-      clearProfileCache();
-      showToast("Import réussi");
-      navigateTo("home");
-    } catch (err) {
-      showToast("Fichier invalide");
-    }
-  });
-
-  container.querySelector("#reset-data").addEventListener("click", async () => {
-    const confirmed = window.confirm(
-      "Cette action supprime définitivement toutes les données enregistrées sur cet appareil. Continuer ?"
-    );
-    if (!confirmed) return;
-    await dbResetAll();
-    clearProfileCache();
-    showToast("Données réinitialisées");
-    navigateTo("onboarding");
-  });
+export async function render(container, param) {
+  const profile = await getProfile(); let unit = profile.unit === "lb" ? "lb" : "kg";
+  container.innerHTML = `<section class="block"><h2>Toi</h2><div class="field"><label for="first-name">Prénom</label><input class="input" id="first-name" value="${escapeHtml(profile.firstName || "")}" placeholder="Ton prénom" /></div><div class="field"><label for="body-weight">Ton poids (<span id="body-weight-unit">${unit}</span>)</label><input class="input" id="body-weight" inputmode="decimal" value="${weightInputValue(profile.bodyWeightKg, unit)}" /></div><div class="field"><span class="label">Unité</span><div class="segments"><button data-unit="kg" class="${unit === "kg" ? "is-active" : ""}">kg</button><button data-unit="lb" class="${unit === "lb" ? "is-active" : ""}">lb</button></div></div><button class="btn btn-primary" id="save-profile">Enregistrer</button></section><section class="block"><h2>Objectif</h2><a class="row" href="#/onboarding"><span class="row-main"><span class="row-title">${escapeHtml(profile.objectiveLabel || "Non défini")}</span></span><span class="icon icon-chevron"></span></a></section><section class="block"><h2>Sauvegarde</h2><p class="muted">Tes données restent sur ce téléphone. Exporte-les pour en garder une copie.</p><div class="actions-2"><button class="btn btn-secondary" id="export-data">Exporter</button><button class="btn btn-secondary" id="import-data">Importer</button></div><input id="import-file" type="file" accept="application/json" hidden /><p class="muted" id="last-export">${lastExport()}</p><div id="import-panel"></div></section><section class="block is-danger"><h2>Effacer</h2><p class="muted">Supprime le profil, les séances et les records de ce téléphone. Tes fichiers exportés ne sont pas touchés.</p><button class="btn btn-danger" id="reset-data">Effacer les données</button></section>`;
+  const input = container.querySelector("#body-weight"); let weightKg = profile.bodyWeightKg ?? "";
+  input.addEventListener("input", () => { const value = parseNumber(input.value); weightKg = value === null || value === "" ? value : toKg(value, unit); });
+  container.querySelectorAll("[data-unit]").forEach((button) => button.addEventListener("click", () => { unit = button.dataset.unit; container.querySelectorAll("[data-unit]").forEach((item) => item.classList.toggle("is-active", item === button)); container.querySelector("#body-weight-unit").textContent = unit; if (weightKg !== null) input.value = weightInputValue(weightKg, unit); }));
+  container.querySelector("#save-profile").addEventListener("click", async () => { if (weightKg === null || (weightKg !== "" && (weightKg < 30 || weightKg > 250))) return showToast("Entre un poids entre 30 et 250 kg"); await updateProfile({ firstName: container.querySelector("#first-name").value.trim(), unit, bodyWeightKg: weightKg === "" ? null : weightKg }); showToast("Profil enregistré"); render(container); });
+  container.querySelector("#export-data").addEventListener("click", async () => { try { if (!await exportBackup()) return; localStorage.setItem(LAST_EXPORT_KEY, new Date().toISOString()); container.querySelector("#last-export").textContent = lastExport(); showToast("Sauvegarde créée"); } catch (error) { console.error(error); showToast("La sauvegarde n'a pas pu être créée"); } });
+  const fileInput = container.querySelector("#import-file"); container.querySelector("#import-data").addEventListener("click", () => fileInput.click()); fileInput.addEventListener("change", async () => { const file = fileInput.files[0]; fileInput.value = ""; if (!file) return; try { if (file.size > MAX_FILE_BYTES) throw new Error("Ce fichier est trop lourd"); const data = JSON.parse(await file.text()); validateImport(data); showImportPanel(container, data); } catch (error) { showToast(error instanceof SyntaxError ? "Ce fichier n'est pas une sauvegarde Forge." : error.message); } });
+  container.querySelector("#reset-data").addEventListener("click", async () => { if (!window.confirm("Cette action supprime toutes les données de ce téléphone. Continuer ?")) return; await dbResetAll(); discardActiveSession(); localStorage.removeItem(LAST_EXPORT_KEY); await seedDefaultExercisesIfNeeded(); clearProfileCache(); showToast("Données effacées"); navigateTo("onboarding"); });
 }
+
+async function exportBackup() { const file = new File([JSON.stringify(await exportAllData(), null, 2)], `forge-sauvegarde-${new Date().toLocaleDateString("sv-SE")}.json`, { type: "application/json" }); if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return true; } catch (error) { if (error.name === "AbortError") return false; } } const url = URL.createObjectURL(file), link = document.createElement("a"); link.href = url; link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000); return true; }
+function showImportPanel(container, data) { const panel = container.querySelector("#import-panel"), count = data.sessions?.length ?? 0; panel.innerHTML = `<div class="panel"><p>${count} séance${count > 1 ? "s" : ""} dans ce fichier.</p><p class="muted">Fusionner ajoute les données manquantes. Remplacer efface les données de ce téléphone.</p><div class="actions"><button class="btn btn-primary" data-import="merge">Fusionner</button><button class="btn btn-danger" data-import="replace">Remplacer</button><button class="link" data-import="cancel">Annuler</button></div></div>`; let running = false; panel.querySelectorAll("[data-import]").forEach((button) => button.addEventListener("click", async () => { const mode = button.dataset.import; if (running) return; if (mode === "cancel") { panel.innerHTML = ""; return; } if (mode === "replace" && !window.confirm("Effacer les données de ce téléphone et les remplacer ?")) return; running = true; try { await importAllData(data, mode); if (mode === "replace") discardActiveSession(); await seedDefaultExercisesIfNeeded(); clearProfileCache(); showToast("Import réussi"); navigateTo("home"); } catch (error) { running = false; console.error(error); showToast("Import impossible. Tes données n'ont pas changé."); } })); }

@@ -1,191 +1,43 @@
-* {
-  box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
-}
-
-html, body {
-  height: 100%;
-  /* Couleur de secours : sur iOS Safari, la zone de rebond ("rubber-band")
-     au-delà du haut/bas de la page affiche cette couleur d'arrière-plan
-     unie si le dégradé n'y est pas appliqué — sans ça, on obtient un flash
-     blanc au scroll. */
-  background-color: var(--bg-start);
-}
-
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { min-height: 100%; background: var(--ink-0); overflow-x: clip; }
 body {
   margin: 0;
-  background: linear-gradient(180deg, var(--bg-start) 0%, var(--bg-mid) 55%, var(--bg-end) 100%);
-  /* Pas de "background-attachment: fixed" : mal supporté par iOS Safari,
-     c'est la cause du fond blanc qui apparaît pendant le scroll. */
-  color: var(--text-primary);
-  font-family: var(--font-system);
-  font-size: var(--fs-body);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--t-body);
+  font-weight: var(--w-text);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
   overscroll-behavior-y: none;
 }
+h1, h2, h3, p, ul, ol, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3 { font-weight: var(--w-strong); line-height: 1.15; overflow-wrap: break-word; text-wrap: balance; }
+h1 { font-size: var(--t-display); letter-spacing: -0.02em; }
+h2 { font-size: var(--t-title); letter-spacing: -0.01em; }
+h3 { font-size: var(--t-lead); }
+strong { font-weight: var(--w-strong); }
+a { color: inherit; text-decoration: none; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+img { display: block; max-width: 100%; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--wood); outline-offset: 2px; }
+.panel :focus-visible { outline-color: var(--wood-deep); }
 
-h1, h2, h3, p, figure {
-  margin: 0;
-}
+.figure { font-family: var(--font-figures); font-variant-numeric: tabular-nums; font-weight: var(--w-strong); }
+.muted { color: var(--text-2); }
+.small { font-size: var(--t-small); }
 
-button {
-  font-family: inherit;
-  color: inherit;
-  cursor: pointer;
-}
+.app { max-width: var(--app-width); margin: 0 auto; }
+.view { padding: var(--s4) var(--s5) calc(var(--tabbar) + var(--safe-b) + var(--s7)); animation: enter var(--move) var(--ease); }
+@keyframes enter { from { opacity: 0; } }
+body.has-session .view { padding-bottom: calc(var(--tabbar) + var(--safe-b) + 112px); }
+body.full .view { padding-bottom: calc(var(--safe-b) + var(--s7)); }
+body.has-rest.full .view { padding-bottom: calc(var(--safe-b) + 128px); }
+body.has-hero .view { padding-top: 0; }
 
-input, select, textarea {
-  font-family: inherit;
-  color: inherit;
-  background: none;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Focus visible (accessibilité clavier) */
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-
-/* Structure générale de l'app */
-.app-shell {
-  max-width: var(--app-max-width);
-  margin: 0 auto;
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  isolation: isolate; /* garde les halos décoratifs sous le contenu */
-}
-
-/* Halos lumineux discrets, décoratifs uniquement — donnent au verre des
-   cartes quelque chose de subtil à travers lequel transparaître. */
-.app-shell::before,
-.app-shell::after {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  border-radius: 50%;
-  filter: blur(70px);
-  pointer-events: none;
-}
-.app-shell::before {
-  width: 320px;
-  height: 320px;
-  top: -80px;
-  left: -60px;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.18) 0%, transparent 70%);
-}
-.app-shell::after {
-  width: 380px;
-  height: 380px;
-  bottom: 10%;
-  right: -100px;
-  background: radial-gradient(circle, rgba(236, 72, 153, 0.14) 0%, transparent 70%);
-}
-
-.app-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  padding: calc(var(--safe-top) + var(--sp-4)) var(--sp-5) var(--sp-3);
-  background: linear-gradient(to bottom, rgba(10, 10, 13, 0.9) 65%, rgba(10, 10, 13, 0));
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-.view {
-  flex: 1;
-  padding: var(--sp-3) var(--sp-5) calc(var(--tabbar-height) + var(--safe-bottom) + var(--sp-10));
-  animation: view-enter var(--dur-base) var(--ease-standard);
-}
-
-@keyframes view-enter {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* Apparition en douceur des cartes, avec un léger décalage entre elles
-   (stagger) pour un effet premium sans dépendre du JavaScript. */
-.card,
-.stat-tile,
-.exercise-block,
-.set-card,
-.day-picker-card,
-.objective-card,
-.record-row,
-.list-row {
-  animation: card-enter var(--dur-slow) var(--ease-standard) backwards;
-}
-@keyframes card-enter {
-  from { opacity: 0; transform: translateY(14px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-.view > *:nth-child(1) { animation-delay: 0ms; }
-.view > *:nth-child(2) { animation-delay: 40ms; }
-.view > *:nth-child(3) { animation-delay: 80ms; }
-.view > *:nth-child(4) { animation-delay: 120ms; }
-.view > *:nth-child(5) { animation-delay: 160ms; }
-.view > *:nth-child(n+6) { animation-delay: 200ms; }
-
-/* ==================== Accents de couleur par section ====================
-   Toutes les pages partagent la même base en verre, mais chaque grande
-   section a une teinte d'accent légèrement différente (jauge, sous-titres,
-   liens) pour mieux les distinguer d'un coup d'œil — sans casser l'identité
-   visuelle globale (dégradé de marque, cartes, boutons restent identiques).
-   Regroupement : Accueil = violet-magenta (marque) · Programme/Exercices =
-   bleu (planification) · Séance = magenta (action) · Historique/Stats/
-   Records = turquoise (analyse) · Profil = ambre (personnel). */
-:root {
-  --section-accent: var(--accent);
-}
-body[data-route="home"],
-body[data-route="onboarding"] {
-  --section-accent: var(--accent);
-}
-body[data-route="program"],
-body[data-route="exercises"] {
-  --section-accent: #38BDF8;
-}
-body[data-route="session"] {
-  --section-accent: var(--accent-strong);
-}
-body[data-route="history"],
-body[data-route="history-detail"],
-body[data-route="stats"],
-body[data-route="records"] {
-  --section-accent: #2DD4BF;
-}
-body[data-route="profile"] {
-  --section-accent: #FBBF24;
-}
-
-.page-eyebrow::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  margin-right: 6px;
-  margin-bottom: 1px;
-  background: var(--section-accent);
-  transition: background var(--dur-base) var(--ease-standard);
-}
-
-/* Scrollbar discrète */
-::-webkit-scrollbar {
-  width: 0px;
-  height: 0px;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

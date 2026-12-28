@@ -1,39 +1,13 @@
 import { computeStats } from "../engine/statsEngine.js";
+import { getProfile } from "../state.js";
+import { renderEmpty, renderProgressTabs } from "../components/ui.js";
+import { escapeHtml, formatWeight } from "../units.js";
+import { FAMILIES, familyOfExercise } from "../data/families.js";
 
-function formatDate(iso) {
-  return new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
-}
-
-export async function render(container) {
-  const { records } = await computeStats();
-
-  if (records.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state" style="margin-top: var(--sp-6);">
-        <div class="empty-icon"><span class="icon icon-trophy"></span></div>
-        <h3>Aucun record pour l'instant</h3>
-        <p>Tes records personnels (charge maximale par exercice) apparaîtront ici automatiquement dès ta première série réussie.</p>
-      </div>
-    `;
-    return;
-  }
-
-  container.innerHTML = `
-    <ul>
-      ${records
-        .map(
-          (r) => `
-        <li class="record-row">
-          <div class="record-medal"><span class="icon icon-trophy"></span></div>
-          <div class="record-info">
-            <div class="list-row-title">${r.exerciseName}</div>
-            <div class="list-row-sub">Le ${formatDate(r.date)}</div>
-          </div>
-          <div class="record-value">${r.weight} kg</div>
-        </li>
-      `
-        )
-        .join("")}
-    </ul>
-  `;
+export async function render(container, param) {
+  const [{ records }, profile] = await Promise.all([computeStats(), getProfile()]);
+  if (!records.length) { container.innerHTML = `${renderProgressTabs("records")}${renderEmpty({ title: "Aucun record", text: "Tes records apparaîtront après tes premières séries réussies." })}`; return; }
+  const grouped = records.reduce((all, record) => { const family = familyOfExercise(record.exerciseName); (all[family] ||= []).push(record); return all; }, {});
+  const familyOrder = [...Object.keys(FAMILIES).filter((id) => grouped[id]), ...(grouped.autre ? ["autre"] : [])];
+  container.innerHTML = `${renderProgressTabs("records")}${familyOrder.map((family) => { const label = family === "autre" ? "Autres" : FAMILIES[family].label; const items = grouped[family].sort((a, b) => Number(b.weight) - Number(a.weight)); return `<section class="block fam fam-${family}"><h2 class="fam-title">${escapeHtml(label)}</h2><ul class="list">${items.map((record) => `<li class="row"><span class="row-main"><span class="row-title">${escapeHtml(record.exerciseName)}</span><span class="row-sub">${new Date(record.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</span></span><span class="row-value">${formatWeight(record.weight, profile.unit === "lb" ? "lb" : "kg")}</span></li>`).join("")}</ul></section>`; }).join("")}`;
 }

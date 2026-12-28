@@ -1,164 +1,133 @@
-import { registerRoute, setOnNavigate, startRouter, renderCurrentRoute, navigateTo } from "./router.js";
+/**
+ * app.js — Point d'entrée : routes, en-tête, onglets, service worker.
+ * -----------------------------------------------------------------------
+ * 5 onglets (Aujourd'hui, Programme, Corps, Progrès, Profil). Les pages secondaires
+ * ont un bouton retour ; la séance, l'échauffement et le premier choix
+ * d'objectif s'affichent en plein écran, sans onglets.
+ */
+import { registerRoute, setNotFoundHandler, setOnNavigate, startRouter, renderCurrentRoute, navigateTo } from "./router.js";
 import { getProfile } from "./state.js";
 import { seedDefaultExercisesIfNeeded } from "./seed.js";
+import { escapeHtml } from "./units.js";
 
 import * as onboardingPage from "./pages/onboarding.js";
+import * as bodyPage from "./pages/body.js";
 import * as homePage from "./pages/home.js";
 import * as programPage from "./pages/program.js";
 import * as sessionPage from "./pages/session.js";
+import * as warmupPage from "./pages/warmup.js";
 import * as historyPage from "./pages/history.js";
-import * as calendarPage from "./pages/calendar.js";
 import * as historyDetailPage from "./pages/historyDetail.js";
 import * as exercisesPage from "./pages/exercises.js";
 import * as statsPage from "./pages/stats.js";
 import * as recordsPage from "./pages/records.js";
 import * as profilePage from "./pages/profile.js";
+import { getActiveSessionInfo, restoreActiveSession } from "./pages/sessionActive.js";
 
-const ROUTE_META = {
-  onboarding: { hideChrome: true }, // écran plein, pas de header ni de tabbar
-  home: { eyebrow: "Forge", title: "Accueil" },
-  program: { eyebrow: "Objectif", title: "Programme" },
-  session: { eyebrow: "En cours", title: "Séance" },
-  history: { eyebrow: "Suivi", title: "Historique", back: "home" },
-  "history-detail": { eyebrow: "Historique", title: "Détail de la séance", back: "history" },
-  calendar: { eyebrow: "Suivi", title: "Calendrier", back: "history" },
-  exercises: { eyebrow: "Bibliothèque", title: "Exercices", back: "program" },
-  stats: { eyebrow: "Suivi", title: "Statistiques" },
-  records: { eyebrow: "Suivi", title: "Records personnels", back: "stats" },
-  profile: { eyebrow: "Toi", title: "Profil" },
+const BACK_TO = {
+  program: { route: "program", label: "Programme" },
+  history: { route: "history", label: "Séances" },
+  home: { route: "home", label: "Aujourd'hui" },
+  body: { route: "body", label: "Corps" },
 };
 
-function renderHeader(routeName) {
-  // Expose la route courante sur <body> pour permettre un léger accent de
-  // couleur différent par section (voir css/base.css), sans logique JS.
-  document.body.dataset.route = routeName || "home";
+// tab : onglet allumé. header "none" : la page dessine elle-même son haut d'écran.
+const ROUTES = {
+  home: { page: homePage, tab: "home", header: "none", hero: true },
+  program: { page: programPage, tab: "program", title: "Programme", photo: "program" },
+  exercises: { page: exercisesPage, tab: "program", title: "Exercices", back: BACK_TO.program },
+  body: { page: bodyPage, tab: "body", header: "none", hero: true },
+  "body-zone": { page: bodyPage, tab: "body", back: BACK_TO.body },
+  stats: { page: statsPage, tab: "stats", title: "Progrès", photo: "stats" },
+  records: { page: recordsPage, tab: "stats", title: "Progrès", photo: "stats" },
+  history: { page: historyPage, tab: "stats", title: "Progrès", photo: "stats" },
+  "history-detail": { page: historyDetailPage, tab: "stats", title: "Séance", back: BACK_TO.history },
+  profile: { page: profilePage, tab: "profile", title: "Profil", photo: "profile" },
+  onboarding: { page: onboardingPage, full: true, title: "Objectif", back: BACK_TO.program },
+  session: { page: sessionPage, full: true, header: "none" },
+  warmup: { page: warmupPage, full: true, title: "Échauffement", back: BACK_TO.home },
+};
+
+const isMonth = (param) => /^\d{4}-\d{1,2}$/.test(param);
+
+function resolve(name, param) {
+  if (name === "history" && param && !isMonth(param)) return "history-detail";
+  if (name === "body" && bodyPage.zoneTitle(param)) return "body-zone";
+  return ROUTES[name] ? name : "home";
+}
+
+let hasObjective = false;
+
+function renderChrome(name, param) {
+  const key = resolve(name, param);
+  const route = ROUTES[key];
+  const back = key === "onboarding" && !hasObjective ? null : route.back; // premier lancement : rien derrière
+  document.body.classList.toggle("full", Boolean(route.full));
+  document.body.classList.toggle("has-hero", Boolean(route.hero));
 
   const header = document.getElementById("app-header");
-  const tabbar = document.getElementById("tabbar");
-  const meta = ROUTE_META[routeName] || ROUTE_META.home;
-
-  if (meta.hideChrome) {
-    header.innerHTML = "";
-    header.style.display = "none";
-    tabbar.style.display = "none";
-    return;
-  }
-
-  header.style.display = "";
-  tabbar.style.display = "";
-  tabbar.classList.remove("is-hidden"); // toujours visible en arrivant sur une nouvelle page
-
+  header.hidden = route.header === "none" || (key === "onboarding" && !hasObjective);
+  header.classList.toggle("is-root", Boolean(route.photo));
   header.innerHTML = `
-    <div class="header-row">
-      <div>
-        <span class="page-eyebrow">${meta.eyebrow ?? ""}</span>
-        <h1 class="page-title">${meta.title ?? ""}</h1>
-      </div>
-      ${
-        meta.back
-          ? `<a class="icon-btn" href="#/${meta.back}" aria-label="Retour" style="transform: rotate(180deg);">
-               <span class="icon icon-chevron"></span>
-             </a>`
-          : ""
-      }
-    </div>
+    ${route.photo ? `<img class="topbar-photo is-${route.photo}" src="images/salle.webp" alt="" />` : ""}
+    ${back ? `<a class="back" href="#/${back.route}"><span class="icon icon-chevron"></span>${back.label}</a>` : ""}
+    <h1>${key === "body-zone" ? bodyPage.zoneTitle(param) : route.title ?? ""}</h1>
   `;
-}
 
-function updateActiveTab(routeName) {
-  document.querySelectorAll(".tab-item").forEach((tab) => {
-    tab.classList.toggle("is-active", tab.dataset.route === routeName);
+  document.getElementById("tabbar").hidden = Boolean(route.full);
+  document.querySelectorAll(".tab").forEach((tab) => {
+    const active = tab.dataset.tab === route.tab;
+    tab.classList.toggle("is-active", active);
+    if (active) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
   });
-}
 
-/**
- * Masque la barre de navigation flottante quand on défile vers le bas (pour
- * laisser plus de place au contenu), et la réaffiche dès qu'on remonte.
- * Purement visuel (classe CSS `.is-hidden`, voir css/components.css) — ne
- * touche à aucune donnée ni logique de navigation.
- */
-function setupTabbarAutoHide() {
-  const tabbar = document.getElementById("tabbar");
-  let lastScrollY = window.scrollY;
-  let ticking = false;
-  const HIDE_THRESHOLD = 80; // évite de masquer dès les tout premiers pixels de scroll
-
-  window.addEventListener(
-    "scroll",
-    () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        const currentY = window.scrollY;
-        const scrollingDown = currentY > lastScrollY;
-
-        if (scrollingDown && currentY > HIDE_THRESHOLD) {
-          tabbar.classList.add("is-hidden");
-        } else {
-          tabbar.classList.remove("is-hidden");
-        }
-
-        lastScrollY = currentY;
-        ticking = false;
-      });
-    },
-    { passive: true }
-  );
+  // Inutile pendant la séance, et sur l'accueil qui la propose déjà en grand.
+  const info = route.full || key === "home" ? null : getActiveSessionInfo();
+  const bar = document.getElementById("session-bar");
+  bar.hidden = !info;
+  document.body.classList.toggle("has-session", Boolean(info));
+  if (info) {
+    bar.innerHTML = `
+      <span class="session-bar-text"><strong>${escapeHtml(info.dayName)}</strong><span>Séance en cours, ${info.done} sur ${info.total} exercices</span></span>
+      <span class="link">Reprendre</span>
+    `;
+  }
 }
 
 async function bootstrap() {
-  // 1. Prépare les données locales (base IndexedDB + exercices par défaut)
   await seedDefaultExercisesIfNeeded();
+  restoreActiveSession(); // reprend une séance interrompue, s'il y en a une
 
-  // 2. Enregistre toutes les routes
-  registerRoute("onboarding", onboardingPage.render);
-  registerRoute("home", homePage.render);
-  registerRoute("program", programPage.render);
-  registerRoute("session", sessionPage.render);
-  registerRoute("exercises", exercisesPage.render);
-  registerRoute("stats", statsPage.render);
-  registerRoute("records", recordsPage.render);
-  registerRoute("calendar", calendarPage.render);
-  registerRoute("profile", profilePage.render);
-
-  // "#/history/xyz" doit utiliser la vue "history-detail" tout en gardant l'URL lisible.
-  registerRoute("history", async (view, param) => {
-    if (param) {
-      await historyDetailPage.render(view, param);
-      renderHeader("history-detail");
-      updateActiveTab("history");
-    } else {
-      await historyPage.render(view);
-      renderHeader("history");
-      updateActiveTab("history");
-    }
-  });
-
-  setOnNavigate((name) => {
-    sessionPage.cancelActiveWarmup();
-    renderHeader(name || "home");
-    updateActiveTab(name || "home");
-  });
-
-  // 3. Détermine l'écran de démarrage : onboarding si aucun objectif choisi
-  const profile = await getProfile();
-  const hasRoute = window.location.hash.length > 1;
-  if (!hasRoute) {
-    navigateTo(profile.objective ? "home" : "onboarding");
+  for (const [name, route] of Object.entries(ROUTES)) {
+    if (!["history", "history-detail", "body-zone"].includes(name)) registerRoute(name, route.page.render);
   }
+  registerRoute("history", (view, param) => ROUTES[resolve("history", param)].page.render(view, param));
+  registerRoute("calendar", () => navigateTo("history")); // ancienne adresse
+  setNotFoundHandler(homePage.render);
 
-  // 4. Démarre le routeur
+  hasObjective = Boolean((await getProfile()).objective);
+  setOnNavigate(async (name, param) => {
+    if (name !== "home") homePage.cleanup();
+    warmupPage.stopWarmup();
+    renderChrome(name, param);
+    hasObjective = Boolean((await getProfile()).objective);
+  });
+
+  if (window.location.hash.length <= 1) {
+    history.replaceState(null, "", hasObjective ? "#/home" : "#/onboarding");
+  }
   startRouter();
-  setupTabbarAutoHide();
   await renderCurrentRoute();
 
-  // 5. PWA : enregistrement du service worker (fonctionnement hors ligne)
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
+    const registerWorker = () =>
       navigator.serviceWorker.register("service-worker.js").catch((err) => {
         console.warn("Service worker non enregistré :", err);
       });
-    });
+    // La page est souvent déjà chargée à ce stade : "load" ne se déclencherait plus.
+    if (document.readyState === "complete") registerWorker();
+    else window.addEventListener("load", registerWorker, { once: true });
   }
 }
 
