@@ -41,8 +41,8 @@ body.has-session .view:not(.is-full) { padding-bottom: calc(var(--tabbar) + var(
 
 /* Glissement entre deux pages (js/components/swipe.js) */
 .app { touch-action: pan-y pinch-zoom; }
-.page-layer { position: fixed; top: 0; left: 0; right: 0; z-index: 1; max-width: var(--app-width); height: calc(100vh + var(--gap)); height: calc(100lvh + var(--gap)); margin-inline: auto; overflow: hidden; will-change: transform; }
-.is-swiping .app { will-change: transform; }
+.page-layer { position: fixed; top: 0; left: 0; right: 0; z-index: 1; max-width: var(--app-width); height: calc(100vh + var(--gap)); height: calc(100lvh + var(--gap)); margin-inline: auto; overflow: hidden; will-change: transform, opacity; }
+.is-swiping .app { will-change: transform, opacity; }
 .is-swiping .app-backdrop { display: block; }
 .screen-probe { position: fixed; bottom: 0; left: 0; width: 1px; height: 0; visibility: hidden; }
 

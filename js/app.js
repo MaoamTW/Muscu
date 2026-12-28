@@ -109,6 +109,7 @@ function renderChrome(name, param) {
   document.querySelectorAll(".tab").forEach((tab) => {
     const active = tab.dataset.tab === route.tab;
     tab.classList.toggle("is-active", active);
+    if (active) tab.parentElement.style.setProperty("--tab", [...tab.parentElement.querySelectorAll(".tab")].indexOf(tab));
     if (active) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
   });

@@ -28,10 +28,16 @@
   padding-bottom: var(--safe-b);
   background: var(--tab-glass); border-top: 1px solid var(--edge);
 }
-.tab { position: relative; display: grid; justify-items: center; align-content: center; gap: var(--s1); height: var(--tabbar); color: var(--text-2); font-size: 0.6875rem; transition: color var(--quick); }
+.tab { position: relative; display: grid; justify-items: center; align-content: center; gap: var(--s1); height: var(--tabbar); color: var(--text-2); font-size: 0.6875rem; }
 .tab .icon { width: 24px; height: 24px; }
-.tab.is-active { color: var(--wood); }
-.tab.is-active::before { content: ""; position: absolute; top: -1px; width: 32px; height: 3px; background: var(--wood); border-radius: 0 0 3px 3px; }
+.tab.is-active { color: var(--wood); font-weight: var(--w-strong); }
+.tab.is-arriving .icon { animation: tab-pop 460ms var(--ease); }
+@keyframes tab-pop { 40% { transform: scale(1.28) translateY(-2px); } }
+/* Pastille dorée de l'onglet ouvert. --tab : son rang, avec des virgules pendant un glissement */
+.tab-mark { position: absolute; top: -1px; left: 0; width: 20%; height: calc(var(--tabbar) + 1px); transform: translateX(calc(var(--tab, 0) * 100%)); transition: transform var(--move) var(--ease); }
+.is-swiping .tab-mark { transition: none; }
+.tab-mark::before { content: ""; position: absolute; top: 0; left: 50%; width: 36px; height: 3px; margin-left: -18px; background: var(--wood); border-radius: 0 0 3px 3px; box-shadow: 0 2px 14px var(--wood); }
+.tab-mark::after { content: ""; position: absolute; inset: 7px 6px 5px; background: var(--wood-soft); border-radius: var(--r-choice); }
 
 /* Barre "Séance en cours", visible partout hors de la séance */
 .session-bar {
