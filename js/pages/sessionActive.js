@@ -1,8 +1,8 @@
 /**
  * sessionActive.js — Séance en cours : un seul exercice à l'écran, une pause, puis la suite.
  * -----------------------------------------------------------------------
- * Quatre écrans possibles : la série prête (carte sombre, « Commencer »), la série
- * en cours (carte dorée), la pause (rond au centre), la fin. Chaque action est sauvegardée aussitôt dans un brouillon
+ * Quatre écrans qui s'enchaînent seuls : le décompte 3, 2, 1, Go (carte sombre), la
+ * série en cours (carte dorée), la pause (rond au centre), la fin. Chaque action est sauvegardée aussitôt dans un brouillon
  * local (js/engine/activeSession.js).
  */
 import { dbPut, dbGetAll, generateId } from "../db.js";
@@ -17,6 +17,7 @@ import { showToast } from "../components/toast.js";
 import { plural } from "../components/ui.js";
 import { renderDrawingFrame, renderDrawingMotion } from "../components/drawing.js";
 import { addRest, getRestState, restoreRest, restRemaining, setRestListeners, startRest, stopRest } from "../components/restTimer.js";
+import { isMuted, playCountdownSound, playEndSound, playGoSound, setMuted } from "../components/sound.js";
 import { setWakeLock } from "../components/wakeLock.js";
 import { navigateTo, renderCurrentRoute } from "../router.js";
 import { describeGoal, escapeHtml, formatMinutes, formatWeight, fromKg, parseNumber, roundSuggestion, targetReps, toKg, weightInputValue } from "../units.js";
@@ -25,6 +26,7 @@ const STALE_AFTER_MS = 4 * 60 * 60 * 1000;
 const MAX_WEIGHT_KG = 1000;
 const MAX_REPS = 500;
 const WEIGHT_STEP = { kg: 2.5, lb: 5 };
+const COUNTDOWN_SECONDS = 3;
 const RING_LENGTH = 2 * Math.PI * 46; // périmètre du rond de la pause
 
 let session = null; // { id, objectiveId, objectiveLabel, dayName, startedAt, exercises: [...] }
@@ -33,7 +35,9 @@ let stale = false;
 let saving = false;
 let openIndex = 0; // exercice affiché
 let lastDone = null; // dernière série validée { index, set } : la pause demande comment elle était
-let started = null; // série commencée { index, set }, sinon elle est seulement prête
+let started = null; // série commencée { index, set, endsAt } ; endsAt : fin du chrono (secondes à tenir, minutes)
+let countdownEndsAt = 0; // décompte 3, 2, 1 en cours (0 sinon)
+let shownTick = null; // dernier chiffre affiché par le décompte ou le chrono
 let unit = "kg";
 let root = null; // élément racine de la page affichée
 let lastTimes = new Map(); // exercice -> séries réussies de la dernière séance
@@ -93,13 +97,14 @@ const isShown = () => Boolean(session && !stale && root?.isConnected);
 setRestListeners({
   onChange: persist,
   onTick: (seconds, total) => isShown() && updateRest(seconds, total),
-  onEnd: ({ late }) => {
-    if (isShown()) afterRest({ late });
+  onEnd: () => {
+    if (isShown()) show();
     else if (session) showToast("Pause terminée");
   },
 });
 window.addEventListener("pagehide", persist);
-document.addEventListener("visibilitychange", () => document.hidden && persist());
+document.addEventListener("visibilitychange", () => (document.hidden ? persist() : tick()));
+setInterval(tick, 100);
 window.addEventListener("hashchange", () => document.querySelectorAll(".session-dialog").forEach((dialog) => dialog.close()));
 
 /* ==================== Démarrage ==================== */
@@ -253,17 +258,79 @@ function show({ go = false } = {}) {
   root.innerHTML = `
     <header class="live-top">
       <a class="back" href="#/home"><span class="icon icon-chevron"></span>Aujourd'hui</a>
-      ${allDone ? "" : `<button class="end-button" data-action="finish">Arrêter</button>`}
+      <div class="live-tools">
+        ${renderSoundButton()}
+        ${allDone ? "" : `<button class="end-button" data-action="finish">Arrêter</button>`}
+      </div>
       <div class="live-progress" aria-hidden="true">
         ${session.exercises.map((ex, i) => `<span class="${isComplete(ex) ? "is-done" : i === openIndex ? "is-current" : ""}"></span>`).join("")}
       </div>
     </header>
     ${allDone ? renderEnd() : resting ? renderRest() : renderNow(go)}
   `;
+  countdownEndsAt = 0;
+  shownTick = null;
   if (resting) updateRest(restRemaining(), getRestState().restTotal, { instant: true });
+  else if (!allDone) {
+    if (!isStarted()) countdownEndsAt = Date.now() + COUNTDOWN_SECONDS * 1000;
+    tick();
+  }
 }
 
-/** La série du moment : prête (carte sombre) ou en cours (carte dorée). Une consigne, un bouton. */
+/** Fait avancer le décompte 3, 2, 1 et le chrono des exercices à tenir. */
+function tick() {
+  if (!session || stale) return;
+  if (countdownEndsAt && isShown()) return tickCountdown();
+  if (started?.endsAt) tickTimer();
+}
+
+function tickCountdown() {
+  const left = countdownEndsAt - Date.now();
+  // Une fenêtre est ouverte (vidéo, réglage) ou l'app revient au premier plan : on repart de 3.
+  if (document.querySelector("dialog[open]") || left < -1000) {
+    countdownEndsAt = Date.now() + COUNTDOWN_SECONDS * 1000;
+    shownTick = null;
+    return;
+  }
+  if (left <= 0) return startSet();
+  const number = Math.ceil(left / 1000);
+  if (number === shownTick) return;
+  shownTick = number;
+  playCountdownSound();
+  const count = root.querySelector(".now-count");
+  count.textContent = String(number);
+  count.classList.remove("is-pop");
+  count.getBoundingClientRect(); // relance l'animation à chaque chiffre
+  count.classList.add("is-pop");
+}
+
+/** Chrono d'une série à tenir ou d'un exercice en minutes : à zéro, la série est finie. */
+function tickTimer() {
+  const left = Math.ceil((started.endsAt - Date.now()) / 1000);
+  if (left <= 0) {
+    playEndSound();
+    navigator.vibrate?.([200, 100, 200]);
+    openIndex = started.index;
+    return finishSet();
+  }
+  if (left === shownTick || !isShown()) return;
+  shownTick = left;
+  const big = root.querySelector(".is-started .now-big");
+  if (big) big.textContent = timerLabel(session.exercises[openIndex], left);
+}
+
+/** Chrono affiché : des secondes pour une position à tenir, des minutes pour le cardio. */
+const timerLabel = (ex, left) => (ex.type === "hold" ? String(left) : clockLabel(left));
+
+/** "45", ou "9:05" au-delà d'une minute. */
+const clockLabel = (seconds) => (seconds < 60 ? String(seconds) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
+
+function renderSoundButton() {
+  const muted = isMuted();
+  return `<button class="sound-button" data-action="sound" aria-pressed="${muted}" aria-label="${muted ? "Remettre le son" : "Couper le son"}"><span class="icon icon-sound${muted ? "-off" : ""}"></span></button>`;
+}
+
+/** La série du moment : décompte (carte sombre), puis série en cours (carte dorée). */
 function renderNow(go) {
   const ex = session.exercises[openIndex];
   const goal = describeGoal(ex);
@@ -273,7 +340,8 @@ function renderNow(go) {
   const next = nextLabel();
   const running = isStarted();
   const series = total > 1 ? `Série ${setIndex + 1}` : "";
-  const status = running ? `${series} en cours`.trim() : series ? `${series} sur ${total}` : "Prêt ?";
+  const timed = running && started.endsAt;
+  const status = running ? `${series} en cours`.trim() : series ? `${series} sur ${total}` : "Prépare-toi";
   return `
     <section class="now-card ${running ? "is-started" : ""} ${go ? "is-go" : ""}" data-exercise="${openIndex}">
       <div class="now-head">
@@ -285,17 +353,19 @@ function renderNow(go) {
       </div>
       <div class="now-goal">
         <p class="now-status" role="status">${status[0].toUpperCase()}${status.slice(1)}</p>
-        <p class="now-big">${goal.big}</p>
-        <p class="now-unit">${escapeHtml(goal.unit)}</p>
-        ${weight > 0 ? `<p class="now-weight">avec ${formatWeight(weight, unit)}</p>` : ""}
+        ${running
+          ? `<p class="now-big">${timed ? timerLabel(ex, Math.max(1, Math.ceil((started.endsAt - Date.now()) / 1000))) : goal.big}</p>
+             ${ex.type === "duration" && timed ? "" : `<p class="now-unit">${escapeHtml(goal.unit)}</p>`}
+             ${weight > 0 ? `<p class="now-weight">avec ${formatWeight(weight, unit)}</p>` : ""}`
+          : `<p class="now-count" aria-live="assertive">${COUNTDOWN_SECONDS}</p>
+             <p class="now-unit">${goal.big} ${escapeHtml(goal.unit)}</p>
+             ${weight > 0 ? `<p class="now-weight">avec ${formatWeight(weight, unit)}</p>` : ""}`}
       </div>
       ${total > 1 ? `
         <div class="now-sets" role="img" aria-label="Série ${setIndex + 1} sur ${total}">
           ${ex.sets.map((set, i) => `<span class="${isSetDone(ex, set) ? "is-done" : i === setIndex ? "is-current" : ""}"></span>`).join("")}
         </div>` : ""}
-      ${running
-        ? `<button class="now-done" data-action="done">J'ai fini${series ? " ma série" : ""}</button>`
-        : `<button class="now-done" data-action="start"><span class="icon icon-play"></span>Commencer${series ? " la série" : ""}</button>`}
+      <button class="now-done" data-action="done" ${running ? "" : "hidden"}>J'ai fini${series ? " ma série" : ""}</button>
       ${go ? `<p class="now-go" aria-hidden="true">Go</p>` : ""}
     </section>
     <div class="now-more">
@@ -352,7 +422,7 @@ function renderRest() {
 function updateRest(seconds, total, { instant = false } = {}) {
   const count = root.querySelector(".rest-count");
   if (!count) return;
-  count.textContent = seconds < 60 ? String(seconds) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  count.textContent = clockLabel(seconds);
   const ring = root.querySelector(".rest-left");
   const offset = (left) => String(RING_LENGTH * (1 - Math.max(0, left) / total));
   if (instant) {
@@ -387,14 +457,18 @@ function onClick(event) {
   if (!button || !session) return;
   const { action } = button.dataset;
   if (action === "finish") return endSession();
-  if (action === "start") return startSet();
+  if (action === "sound") {
+    setMuted(!isMuted());
+    button.outerHTML = renderSoundButton();
+    return;
+  }
   if (action === "done") return finishSet();
   if (action === "adjust") return openAdjust(openIndex, currentSet(session.exercises[openIndex]));
   if (action === "overview") return openOverview();
   if (action === "add-rest") return addRest(15);
   if (action === "skip-rest") {
     stopRest();
-    return afterRest();
+    return show();
   }
   if (action === "status") {
     const { exercise, set } = button.closest("[data-set]").dataset;
@@ -405,15 +479,15 @@ function onClick(event) {
 
 /** Lance la série affichée : « Go », puis la carte reste dorée jusqu'à la fin de la série. */
 function startSet() {
-  started = { index: openIndex, set: currentSet(session.exercises[openIndex]) };
+  const ex = session.exercises[openIndex];
+  const set = currentSet(ex);
+  const seconds = ex.type === "hold" ? targetReps(ex.sets[set].targetLabel) : ex.type === "duration" ? Number(ex.durationMinutes) * 60 : 0;
+  started = { index: openIndex, set, endsAt: seconds ? Date.now() + seconds * 1000 : 0 };
+  countdownEndsAt = 0;
+  playGoSound();
+  navigator.vibrate?.(200);
   touch();
   show({ go: true });
-}
-
-/** Pause finie : même exercice, on repart tout de suite ; nouvel exercice, le temps de s'installer. */
-function afterRest({ late = false } = {}) {
-  if (!late && lastDone?.index === openIndex) startSet();
-  else show();
 }
 
 /** Valide la série en cours, puis lance la pause. */
@@ -440,6 +514,7 @@ function finishSet() {
   }
   touch();
   if (nextIncomplete(-1) !== -1) startRest(rest);
+  if (!isShown()) return; // chrono fini pendant qu'on regardait une autre page
   show();
   window.scrollTo(0, 0);
 }

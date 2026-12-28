@@ -1,12 +1,34 @@
 /**
- * sound.js — Petit bip sonore de fin de repos.
+ * sound.js — Sons de l'app : décompte, départ, fin de chrono.
  * -----------------------------------------------------------------------
- * Généré directement avec la Web Audio API (aucun fichier audio à charger
- * ni à mettre en cache) : deux courtes tonalités ascendantes, discrètes.
- * Fonctionne sur Safari iOS (contrairement à la vibration, non supportée).
- * Ne fait rien silencieusement si l'API n'est pas disponible.
+ * Bips générés avec la Web Audio API (aucun fichier). Tout passe par ici, donc
+ * couper le son coupe tout. Ne fait rien, sans erreur, si l'audio n'est pas disponible.
  */
+const MUTED_KEY = "forge-muted";
+
 let audioCtx = null;
+let muted = readMuted();
+
+function readMuted() {
+  try {
+    return localStorage.getItem(MUTED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export const isMuted = () => muted;
+
+export function setMuted(value) {
+  muted = value;
+  try {
+    localStorage.setItem(MUTED_KEY, value ? "1" : "0");
+  } catch {
+    // Stockage indisponible : le choix vaut jusqu'à la fermeture de l'app.
+  }
+  if (muted) audioCtx?.suspend();
+  else unlockAudio();
+}
 
 function getContext() {
   if (audioCtx) return audioCtx;
@@ -16,8 +38,27 @@ function getContext() {
   return audioCtx;
 }
 
+/** iOS n'autorise le son qu'après un geste, et le remet en pause quand l'app passe en arrière-plan. */
 export function unlockAudio() {
-  try { const ctx = getContext(); if (ctx?.state === "suspended") ctx.resume(); } catch {}
+  if (muted) return;
+  try {
+    const ctx = getContext();
+    if (ctx && ctx.state !== "running") ctx.resume();
+  } catch {
+    // Audio bloqué : l'app marche sans.
+  }
+}
+
+function play(sound) {
+  if (muted) return;
+  try {
+    const ctx = getContext();
+    if (!ctx) return;
+    if (ctx.state !== "running") ctx.resume();
+    sound(ctx, ctx.currentTime);
+  } catch {
+    // Audio non disponible : pas bloquant pour le reste de l'app.
+  }
 }
 
 function beep(ctx, freq, startTime, duration) {
@@ -34,19 +75,22 @@ function beep(ctx, freq, startTime, duration) {
   osc.stop(startTime + duration + 0.02);
 }
 
-/** Joue le bip de fin de repos (deux notes courtes et montantes). */
-export function playRestEndSound() {
-  try {
-    const ctx = getContext();
-    if (!ctx) return;
-    if (ctx.state === "suspended") ctx.resume();
-    const now = ctx.currentTime;
-    beep(ctx, 660, now, 0.14);
-    beep(ctx, 880, now + 0.16, 0.18);
-  } catch (err) {
-    // Audio non disponible/bloqué — pas bloquant pour le reste de l'app.
-  }
+/** 3, 2, 1 : un bip court par chiffre. */
+export function playCountdownSound() {
+  play((ctx, now) => beep(ctx, 440, now, 0.12));
 }
 
-// iOS n'autorise le son qu'après un premier geste de l'utilisateur.
-document.addEventListener("pointerup", unlockAudio, { once: true });
+/** Départ : un bip plus aigu et plus long que ceux du décompte. */
+export function playGoSound() {
+  play((ctx, now) => beep(ctx, 880, now, 0.45));
+}
+
+/** Fin de chrono : deux notes courtes et montantes. */
+export function playEndSound() {
+  play((ctx, now) => {
+    beep(ctx, 660, now, 0.14);
+    beep(ctx, 880, now + 0.16, 0.18);
+  });
+}
+
+document.addEventListener("pointerup", unlockAudio);

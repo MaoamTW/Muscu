@@ -6,7 +6,7 @@ import { getProfile } from "../state.js";
 import { ensureProgramForObjective } from "../engine/programGenerator.js";
 import { recommendedDayIndex } from "../engine/nextDay.js";
 import { generateWarmup } from "../engine/warmupGenerator.js";
-import { playRestEndSound } from "../components/sound.js";
+import { playEndSound } from "../components/sound.js";
 import { formatTime } from "../components/restTimer.js";
 import { setWakeLock } from "../components/wakeLock.js";
 import { navigateTo } from "../router.js";
@@ -101,7 +101,7 @@ function run(container, blocks) {
   const tick = () => {
     const now = Date.now();
     if (now >= endsAt) {
-      if (now - endsAt < 5000) playRestEndSound();
+      if (now - endsAt < 5000) playEndSound();
       while (now >= endsAt) {
         index += 1;
         if (index >= blocks.length) return finish();

@@ -282,6 +282,10 @@ body.has-session .body-chooser, body.has-session .body-map-scene { --below: calc
 .live { display: flex; flex-direction: column; min-height: calc(100vh - var(--s4)); min-height: calc(100svh - var(--s4)); margin-bottom: calc(-1 * (var(--safe-b) + var(--s7))); padding-bottom: calc(var(--safe-b) + var(--s3)); }
 .live-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-top: calc(var(--safe-t) - var(--s3)); }
 .live-top .back, .end-button { color: var(--text-2); font-weight: var(--w-text); }
+.live-tools { display: flex; align-items: center; gap: var(--s2); }
+.sound-button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--text-2); }
+.sound-button:hover { color: var(--text); }
+.sound-button .icon { width: 24px; height: 24px; }
 .end-button { min-height: 44px; padding: 0 var(--s1); border: 0; background: none; }
 .end-button:hover, .live-top .back:hover { color: var(--text); }
 .live-progress { grid-column: 1 / -1; display: flex; gap: 4px; margin-top: var(--s1); }
@@ -289,7 +293,7 @@ body.has-session .body-chooser, body.has-session .body-map-scene { --below: calc
 .live-progress .is-done { background: var(--leaf); }
 .live-progress .is-current { background: var(--wood); }
 
-/* Série prête : carte sombre à contour doré. Série en cours : la seule surface dorée pleine de l'app. */
+/* Décompte : carte sombre à contour doré. Série en cours : la seule surface dorée pleine de l'app. */
 .now-card { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s4); max-height: 640px; margin: var(--s4) calc(-1 * var(--s2)) 0; padding: var(--s4); background: var(--ink-1); border: 2px solid var(--wood); border-radius: var(--r-panel); overflow: hidden; }
 .now-card.is-started { background: linear-gradient(160deg, var(--wood-light), var(--wood)); color: var(--on-wood); }
 .now-card.is-started :focus-visible { outline-color: var(--on-wood); }
@@ -301,6 +305,11 @@ body.has-session .body-chooser, body.has-session .body-map-scene { --below: calc
 .now-goal { text-align: center; }
 .now-goal p { margin: 0; }
 .now-big { font-family: var(--font-figures); font-size: clamp(4rem, 25vw, 7rem); font-weight: var(--w-strong); line-height: .95; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Le décompte garde la place du bouton : la carte ne saute pas au départ */
+.now-done[hidden] { display: flex !important; visibility: hidden; }
+.now-count { color: var(--wood); font-family: var(--font-figures); font-size: clamp(6.5rem, 40vw, 11rem); font-weight: var(--w-strong); line-height: .95; }
+.now-count.is-pop { animation: count-pop 900ms var(--ease); }
+@keyframes count-pop { 0% { opacity: 0; transform: scale(1.5); } 25% { opacity: 1; transform: scale(1); } }
 .now-unit { font-size: var(--t-title); font-weight: var(--w-strong); }
 .now-weight { font-size: var(--t-title); }
 .now-goal .now-weight { margin-top: var(--s2); }
@@ -312,8 +321,7 @@ body.has-session .body-chooser, body.has-session .body-map-scene { --below: calc
 .now-status { color: var(--wood); font-size: var(--t-lead); font-weight: var(--w-strong); }
 .is-started .now-status { color: inherit; }
 .now-goal .now-status { margin-bottom: var(--s2); }
-.now-done { display: flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 68px; border: 0; border-radius: var(--r-full); background: linear-gradient(to bottom, var(--wood-light), var(--wood)); color: var(--on-wood); font-size: 1.25rem; font-weight: var(--w-strong); transition: transform var(--quick); }
-.is-started .now-done { background: var(--on-wood); color: var(--wood-light); }
+.now-done { display: flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 68px; border: 0; border-radius: var(--r-full); background: var(--on-wood); color: var(--wood-light); font-size: 1.25rem; font-weight: var(--w-strong); transition: transform var(--quick); }
 .now-done:active { transform: scale(.98); }
 .now-more { display: grid; justify-items: center; margin-top: var(--s2); text-align: center; }
 .now-more .link { color: var(--text-2); font-weight: var(--w-text); }
@@ -377,6 +385,7 @@ body.has-session .body-chooser, body.has-session .body-map-scene { --below: calc
   .now-paper { width: 96px; height: 96px; }
   .now-head h1 { font-size: 1.375rem; }
   .now-big { font-size: clamp(3.5rem, 20vw, 5rem); }
+  .now-count { font-size: clamp(4.5rem, 28vw, 7rem); }
   .now-done { min-height: 60px; }
   .now-more .link { min-height: 44px; }
   .rest { gap: var(--s3); }
@@ -389,7 +398,7 @@ body.has-session .body-chooser, body.has-session .body-map-scene { --below: calc
 }
 @media (prefers-reduced-motion: reduce) {
   .drawing-frame .is-playing { animation: none; transform: translateX(calc(var(--last) / 2)); }
-  .now-card.is-go { animation: none; }
+  .now-card.is-go, .now-count.is-pop { animation: none; }
   .now-go { animation: go-still .95s steps(1) forwards !important; animation-duration: .95s !important; }
 }
 @keyframes go-still { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }

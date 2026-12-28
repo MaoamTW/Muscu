@@ -4,17 +4,13 @@
  * Calculé depuis l'heure de fin : reste juste même si l'app passe en
  * arrière-plan ou se recharge.
  */
-import { playRestEndSound } from "./sound.js";
-
-const SOUND_GRACE_MS = 5000; // au-delà, on ne rejoue ni le son ni le « Go » au retour dans l'app
-
 let endsAt = 0;
 let total = 0;
 let interval = null;
 let shownSeconds = null;
 let listeners = { onChange() {}, onTick() {}, onEnd() {} };
 
-/** onChange : à sauvegarder. onTick(secondes, total) : chaque seconde. onEnd({ late }) : repos fini. */
+/** onChange : à sauvegarder. onTick(secondes, total) : chaque seconde. onEnd : repos fini. */
 export function setRestListeners(next) {
   listeners = { ...listeners, ...next };
 }
@@ -68,13 +64,8 @@ function tick() {
   if (!endsAt) return;
   const remainingMs = endsAt - Date.now();
   if (remainingMs <= 0) {
-    const late = -remainingMs > SOUND_GRACE_MS;
     stopRest();
-    if (!late) {
-      playRestEndSound();
-      navigator.vibrate?.([200, 100, 200]);
-    }
-    listeners.onEnd({ late });
+    listeners.onEnd();
     return;
   }
   const seconds = Math.ceil(remainingMs / 1000);

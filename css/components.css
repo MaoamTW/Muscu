@@ -84,6 +84,7 @@
 h2 + .field { margin-top: var(--s3); }
 h1 + p, h2 + p { margin-top: var(--s1); }
 .view p + p, .panel p + p { margin-top: var(--s2); }
+p + .segments { margin-top: var(--s3); }
 p + .btn, p + .actions, p + .actions-2, .actions-2 ~ p { margin-top: var(--s4); }
 details > .field:first-of-type { margin-top: var(--s2); }
 
