@@ -8,7 +8,7 @@
  * téléphones gardent l'ancienne version.
  */
 
-const CACHE_NAME = "forge-cache-v28";
+const CACHE_NAME = "forge-cache-v30";
 const DRAWINGS_CACHE = "forge-dessins-v1";
 
 const APP_SHELL_FILES = [
@@ -60,6 +60,7 @@ const APP_SHELL_FILES = [
   "./js/pages/home.js",
   "./js/pages/program.js",
   "./js/pages/session.js",
+  "./js/pages/ready.js",
   "./js/pages/history.js",
   "./js/pages/historyDetail.js",
   "./js/pages/exercises.js",

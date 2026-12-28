@@ -7,11 +7,11 @@ import { navigateTo } from "../router.js";
 import { ensureProgramForObjective } from "../engine/programGenerator.js";
 import { estimateDayDuration, DURATION_OPTIONS } from "../engine/durationAdapter.js";
 import { sessionsThisWeek } from "../engine/statsEngine.js";
-import { endSession, getActiveSessionInfo, startSession } from "./sessionActive.js";
+import { endSession, getActiveSessionInfo } from "./sessionActive.js";
+import { setPlan } from "./ready.js";
 import { recommendedDayIndex } from "../engine/nextDay.js";
 import { plural } from "../components/ui.js";
 import { familyTags } from "../data/families.js";
-import { showToast } from "../components/toast.js";
 import { escapeHtml, formatMinutes } from "../units.js";
 
 const BACKUP_REMINDER_SESSIONS = 5;
@@ -170,7 +170,7 @@ function renderDay(panel, profile, program, index, nextIndex, durationIndex = FU
         <div class="duration-options" role="group" aria-labelledby="duration-label">
           ${[...shorter, FULL_DURATION].map((i) => `<button data-duration="${i}" class="duration-option ${i === durationIndex ? "is-active" : ""}" aria-pressed="${i === durationIndex}">${i === FULL_DURATION ? "Complète" : `<span class="icon icon-timer"></span>${DURATION_OPTIONS[i].label}`}</button>`).join("")}
         </div>` : ""}
-      <button class="btn btn-primary" id="start-session"><span class="icon icon-play"></span>Commencer</button>
+      <button class="btn btn-primary" id="start-session"><span class="icon icon-play"></span>Voir ma séance</button>
     </div>
     ${others.length ? `
       <details class="other-days">
@@ -184,11 +184,9 @@ function renderDay(panel, profile, program, index, nextIndex, durationIndex = FU
     panel.querySelectorAll("[data-duration]").forEach((b) => { b.classList.toggle("is-active", b === btn); b.setAttribute("aria-pressed", String(b === btn)); });
   }));
   panel.querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => renderDay(panel, profile, program, Number(btn.dataset.day), nextIndex, durationIndex)));
-  panel.querySelector("#start-session").addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true; // protège du double appui
-    try { await startSession(profile, program, day, DURATION_OPTIONS[durationIndex]); navigateTo("session"); }
-    catch (err) { console.error(err); button.disabled = false; showToast("Impossible de démarrer la séance. Réessaie."); }
+  panel.querySelector("#start-session").addEventListener("click", () => {
+    setPlan({ profile, program, day, durationOption: DURATION_OPTIONS[durationIndex] });
+    navigateTo("ready");
   });
 }
 

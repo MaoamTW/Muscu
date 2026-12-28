@@ -46,6 +46,23 @@ export function targetReps(label) {
   return match ? Number(match[0]) : 0;
 }
 
+/**
+ * Consigne d'un exercice, en grand ("8 à 10" + "répétitions") et en une phrase ("4 séries de 8 à 10").
+ * Accepte un exercice de programme ou un exercice de séance (sets = tableau, targetLabel).
+ */
+export function describeGoal(ex) {
+  if (ex.durationMinutes != null) return { big: String(Number(ex.durationMinutes)), unit: "minutes", summary: `${Number(ex.durationMinutes)} min` };
+  const count = Array.isArray(ex.sets) ? ex.sets.length : Number(ex.sets);
+  const series = `${count} série${count > 1 ? "s" : ""}`;
+  const seconds = ex.holdSeconds ?? (ex.type === "hold" ? targetReps(ex.sets[0].targetLabel) : null);
+  if (seconds != null) return { big: String(seconds), unit: "secondes à tenir", summary: `${series} de ${seconds} secondes` };
+
+  const label = String(ex.reps ?? ex.sets[0].targetLabel).replace(/[-‑]/, " à ");
+  const [, numbers, detail] = label.match(/^(\d+(?: à \d+)?)\s*(?:répétitions?|reps)?\s*(.*)$/) ?? [];
+  if (!numbers) return { big: "Max", unit: "autant que tu peux", summary: `${series} au maximum` };
+  return { big: numbers, unit: `répétitions${detail ? ` ${detail}` : ""}`, summary: `${series} de ${numbers}${detail ? ` ${detail}` : ""}` };
+}
+
 /** Échappe une valeur avant insertion dans du HTML. */
 export function escapeHtml(value) {
   const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };

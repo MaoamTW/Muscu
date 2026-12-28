@@ -1,37 +1,50 @@
 /**
- * restTimer.js — Chrono de repos, affiché dans une barre persistante.
+ * restTimer.js — Calcul du repos entre deux séries (l'affichage est fait par la séance).
  * -----------------------------------------------------------------------
  * Calculé depuis l'heure de fin : reste juste même si l'app passe en
- * arrière-plan. Le DOM est créé une seule fois, puis seulement mis à jour.
+ * arrière-plan ou se recharge.
  */
-import { showToast } from "./toast.js";
 import { playRestEndSound } from "./sound.js";
 
-const SOUND_GRACE_MS = 5000; // au-delà, on ne rejoue pas le son au retour dans l'app
+const SOUND_GRACE_MS = 5000; // au-delà, on ne rejoue ni le son ni le « Go » au retour dans l'app
 
 let endsAt = 0;
 let total = 0;
 let interval = null;
 let shownSeconds = null;
-let onChange = () => {};
+let listeners = { onChange() {}, onTick() {}, onEnd() {} };
 
-export function setRestListener(listener) {
-  onChange = listener;
+/** onChange : à sauvegarder. onTick(secondes, total) : chaque seconde. onEnd({ late }) : repos fini. */
+export function setRestListeners(next) {
+  listeners = { ...listeners, ...next };
 }
 
 export function getRestState() {
   return { restEndsAt: endsAt, restTotal: total };
 }
 
+/** Secondes restantes, ou 0 si aucun repos n'est en cours. */
+export function restRemaining() {
+  return endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 0;
+}
+
 export function startRest(seconds) {
   if (!seconds || seconds <= 0) return;
   run(Date.now() + seconds * 1000, seconds);
-  onChange();
+  listeners.onChange();
 }
 
 /** Reprend un repos sauvegardé (après un rechargement de l'app). */
 export function restoreRest({ restEndsAt, restTotal } = {}) {
-  if (Number.isFinite(restEndsAt) && restEndsAt > 0 && restTotal > 0) run(restEndsAt, restTotal);
+  if (Number.isFinite(restEndsAt) && restEndsAt > Date.now() && restTotal > 0) run(restEndsAt, restTotal);
+}
+
+export function addRest(seconds) {
+  if (!endsAt) return;
+  endsAt += seconds * 1000;
+  total += seconds;
+  tick();
+  listeners.onChange();
 }
 
 export function stopRest() {
@@ -39,11 +52,7 @@ export function stopRest() {
   clearInterval(interval);
   endsAt = 0;
   total = 0;
-  const root = document.getElementById("rest-timer-root");
-  root.style.display = "none";
-  root.innerHTML = "";
-  document.body.classList.remove("has-rest");
-  onChange();
+  listeners.onChange();
 }
 
 function run(end, seconds) {
@@ -55,49 +64,23 @@ function run(end, seconds) {
   tick();
 }
 
-function build(root) {
-  root.innerHTML = `
-    <div class="rest-timer-info">
-      <span class="rest-timer-label">Repos</span>
-      <span class="rest-timer-value"></span>
-    </div>
-    <div class="rest-timer-track"><div class="rest-timer-fill"></div></div>
-    <button class="rest-timer-skip" data-rest-add>+ 15 s</button>
-    <button class="rest-timer-skip" data-rest-skip>Passer</button>
-  `;
-  root.querySelector("[data-rest-add]").addEventListener("click", () => {
-    endsAt += 15000;
-    total += 15;
-    tick();
-    onChange();
-  });
-  root.querySelector("[data-rest-skip]").addEventListener("click", stopRest);
-  root.style.display = "flex";
-  document.body.classList.add("has-rest");
-}
-
 function tick() {
   if (!endsAt) return;
   const remainingMs = endsAt - Date.now();
-
   if (remainingMs <= 0) {
+    const late = -remainingMs > SOUND_GRACE_MS;
     stopRest();
-    showToast("Repos terminé, c'est reparti");
-    if (-remainingMs <= SOUND_GRACE_MS) {
+    if (!late) {
       playRestEndSound();
       navigator.vibrate?.([200, 100, 200]);
     }
+    listeners.onEnd({ late });
     return;
   }
-
   const seconds = Math.ceil(remainingMs / 1000);
   if (seconds === shownSeconds) return;
   shownSeconds = seconds;
-
-  const root = document.getElementById("rest-timer-root");
-  if (!root.firstElementChild) build(root);
-  root.querySelector(".rest-timer-value").textContent = formatTime(seconds);
-  root.querySelector(".rest-timer-fill").style.transform = `scaleX(${Math.min(1, seconds / total)})`;
+  listeners.onTick(seconds, total);
 }
 
 export function formatTime(totalSeconds) {

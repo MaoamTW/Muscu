@@ -15,6 +15,7 @@ import * as bodyPage from "./pages/body.js";
 import * as homePage from "./pages/home.js";
 import * as programPage from "./pages/program.js";
 import * as sessionPage from "./pages/session.js";
+import * as readyPage from "./pages/ready.js";
 import * as warmupPage from "./pages/warmup.js";
 import * as historyPage from "./pages/history.js";
 import * as historyDetailPage from "./pages/historyDetail.js";
@@ -48,6 +49,7 @@ const ROUTES = {
   profile: { page: profilePage, tab: "profile", title: "Profil", photo: "profile" },
   onboarding: { page: onboardingPage, full: true, header: "none", hero: true },
   session: { page: sessionPage, full: true, header: "none" },
+  ready: { page: readyPage, full: true, header: "none" },
   warmup: { page: warmupPage, full: true, title: "Échauffement", back: BACK_TO.home },
 };
 

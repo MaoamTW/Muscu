@@ -12,9 +12,9 @@ let raf = null;
 let priorFocus = null;
 
 /** Bouton qui ouvre le dessin. compact : icône seule. label : texte du bouton. */
-export function renderDrawingButton(name, compact = false, label = "Voir l'image") {
+export function renderDrawingButton(name, compact = false, label = "Voir la vidéo") {
   if (!DRAWINGS[name]) return "";
-  return `<button type="button" class="show-how${compact ? " is-compact" : ""}" data-drawing="${escapeHtml(name)}" aria-label="Voir l'image : ${escapeHtml(name)}"><span class="icon icon-photo"></span>${compact ? "" : escapeHtml(label)}</button>`;
+  return `<button type="button" class="show-how${compact ? " is-compact" : ""}" data-drawing="${escapeHtml(name)}" aria-label="Voir la vidéo : ${escapeHtml(name)}"><span class="icon icon-play"></span>${compact ? "" : escapeHtml(label)}</button>`;
 }
 
 export function renderDrawingFrame(name, position = 0) {
@@ -22,6 +22,24 @@ export function renderDrawingFrame(name, position = 0) {
   if (!drawing) return "";
   const frame = Math.max(0, Math.min(drawing.n - 1, Math.round(position * (drawing.n - 1))));
   return `<div class="drawing-frame" style="aspect-ratio:${drawing.w}/${drawing.h};--ratio:${(drawing.w / drawing.h).toFixed(3)}"><img src="images/exercices/${drawing.id}.webp" alt="${escapeHtml(name)}" loading="lazy" style="width:${drawing.n * 100}%;transform:translateX(-${frame * 100 / drawing.n}%)" /></div>`;
+}
+
+/** Petit dessin en boucle pour l'aperçu. */
+/** Dessin qui bouge en boucle (animation CSS). */
+export function renderDrawingMotion(name) {
+  const drawing = DRAWINGS[name];
+  if (!drawing) return "";
+  const last = ((drawing.n - 1) * 100) / drawing.n;
+  return `
+    <span class="drawing-frame" style="aspect-ratio:${drawing.w}/${drawing.h};--ratio:${(drawing.w / drawing.h).toFixed(3)}">
+      <img class="is-playing ${drawing.loop ? "is-loop" : ""}" src="images/exercices/${drawing.id}.webp" alt="" style="width:${drawing.n * 100}%;--frames:${drawing.n};--last:-${last}%" />
+    </span>`;
+}
+
+/** Petite vidéo : un appui l'ouvre en grand. */
+export function renderDrawingLoop(name) {
+  if (!DRAWINGS[name]) return "";
+  return `<button type="button" class="drawing-thumb" data-drawing="${escapeHtml(name)}" aria-label="Voir la vidéo : ${escapeHtml(name)}">${renderDrawingMotion(name)}</button>`;
 }
 
 function findTip(name) {

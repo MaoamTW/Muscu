@@ -147,24 +147,11 @@ a.row:hover .row-title, button.row:hover .row-title { color: var(--wood); }
 
 /* ---------- Messages et repos ---------- */
 .toast-root { position: fixed; left: 50%; bottom: calc(var(--tabbar) + var(--safe-b) + var(--s4)); z-index: 60; transform: translateX(-50%); display: grid; gap: var(--s2); width: calc(100% - 2 * var(--s5)); max-width: 440px; pointer-events: none; }
+body.full .toast-root { bottom: auto; top: calc(var(--safe-t) + 64px); } /* en séance : jamais sur le bouton */
 body.has-session .toast-root { bottom: calc(var(--tabbar) + var(--safe-b) + 84px); }
-body.has-rest .toast-root { bottom: calc(var(--safe-b) + 112px); }
 .toast { padding: var(--s3) var(--s4); background: var(--ink-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-control); animation: rise var(--move) var(--ease); transition: opacity var(--move); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
-.rest-timer-bar {
-  position: fixed; left: 50%; bottom: calc(var(--safe-b) + var(--s3)); z-index: 40; transform: translateX(-50%);
-  align-items: center; gap: var(--s3); overflow: hidden;
-  width: calc(100% - 2 * var(--s3)); max-width: calc(var(--app-width) - 2 * var(--s3)); min-height: 76px; padding: var(--s3) var(--s4) calc(var(--s3) + 5px);
-  background: var(--ink-2); border: 1px solid var(--line-strong); border-radius: var(--r-panel); box-shadow: var(--shadow-float);
-}
-body:not(.full) .rest-timer-bar { display: none !important; }
-.rest-timer-info { flex: 1; line-height: 1.1; }
-.rest-timer-label { display: block; color: var(--text-2); font-size: var(--t-small); }
-.rest-timer-value { font-family: var(--font-figures); font-weight: var(--w-strong); font-size: 1.875rem; font-variant-numeric: tabular-nums; }
-.rest-timer-track { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--line); }
-.rest-timer-fill { height: 100%; background: var(--wood); transform-origin: left; transition: transform 1s linear; }
-.rest-timer-skip { min-height: 48px; padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--ink-1); font-weight: var(--w-strong); white-space: nowrap; }
 
 /* ---------- Code couleur des muscles ---------- */
 .fam-poitrine { --fam: var(--poitrine); --fam-soft: var(--poitrine-soft); }

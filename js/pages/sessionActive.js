@@ -1,40 +1,41 @@
 /**
- * sessionActive.js — Séance en cours : saisie des séries, repos, fin de séance.
+ * sessionActive.js — Séance en cours : un seul exercice à l'écran, une pause, puis la suite.
  * -----------------------------------------------------------------------
- * La page est construite une fois, puis mise à jour sur place (aucun nouveau
- * rendu complet à chaque appui). Chaque action est sauvegardée aussitôt dans
- * un brouillon local (js/engine/activeSession.js).
+ * Quatre écrans possibles : la série prête (carte sombre, « Commencer »), la série
+ * en cours (carte dorée), la pause (rond au centre), la fin. Chaque action est sauvegardée aussitôt dans un brouillon
+ * local (js/engine/activeSession.js).
  */
 import { dbPut, dbGetAll, generateId } from "../db.js";
 import { getProfile } from "../state.js";
 import { getWeightRecommendation, analyzeSessionAndUpdateSuggestions } from "../engine/progressionEngine.js";
 import { personalRecords } from "../engine/statsEngine.js";
 import { readActiveSession, saveActiveSession, clearActiveSession } from "../engine/activeSession.js";
-import { getEquipmentInfo, EQUIPMENT_LABELS } from "../data/equipment.js";
-import { exerciseTag, familyOfExercise } from "../data/families.js";
+import { getEquipmentInfo } from "../data/equipment.js";
 import { pickReplacement } from "../engine/substitutionEngine.js";
 import { adaptDayToDuration, HOLD_REST_SECONDS } from "../engine/durationAdapter.js";
 import { showToast } from "../components/toast.js";
-import { renderDrawingButton } from "../components/drawing.js";
-import { startRest, stopRest, restoreRest, getRestState, setRestListener, formatTime } from "../components/restTimer.js";
+import { plural } from "../components/ui.js";
+import { renderDrawingFrame, renderDrawingMotion } from "../components/drawing.js";
+import { addRest, getRestState, restoreRest, restRemaining, setRestListeners, startRest, stopRest } from "../components/restTimer.js";
 import { setWakeLock } from "../components/wakeLock.js";
 import { navigateTo, renderCurrentRoute } from "../router.js";
-import { escapeHtml, formatWeight, fromKg, parseNumber, roundSuggestion, targetReps, toKg, weightInputValue } from "../units.js";
+import { describeGoal, escapeHtml, formatMinutes, formatWeight, fromKg, parseNumber, roundSuggestion, targetReps, toKg, weightInputValue } from "../units.js";
 
 const STALE_AFTER_MS = 4 * 60 * 60 * 1000;
-const NEXT_EXERCISE_DELAY_MS = 450; // laisse voir la validation avant d'ouvrir l'exercice suivant
 const MAX_WEIGHT_KG = 1000;
 const MAX_REPS = 500;
+const WEIGHT_STEP = { kg: 2.5, lb: 5 };
+const RING_LENGTH = 2 * Math.PI * 46; // périmètre du rond de la pause
 
 let session = null; // { id, objectiveId, objectiveLabel, dayName, startedAt, exercises: [...] }
 let lastActivityAt = 0;
 let stale = false;
 let saving = false;
-let openIndex = -1;
-let editingSet = null; // série rouverte pour correction (index), sinon la première à faire
+let openIndex = 0; // exercice affiché
+let lastDone = null; // dernière série validée { index, set } : la pause demande comment elle était
+let started = null; // série commencée { index, set }, sinon elle est seulement prête
 let unit = "kg";
 let root = null; // élément racine de la page affichée
-let clockInterval = null;
 let lastTimes = new Map(); // exercice -> séries réussies de la dernière séance
 let bestWeights = new Map(); // exercice -> record de charge (kg)
 
@@ -51,7 +52,7 @@ export function getActiveSessionInfo() {
 /* ==================== Sauvegarde continue ==================== */
 
 function persist() {
-  if (session && !saving) saveActiveSession({ session, lastActivityAt, ...getRestState() });
+  if (session && !saving) saveActiveSession({ session, lastActivityAt, lastDone, started, ...getRestState() });
 }
 
 function touch() {
@@ -65,6 +66,9 @@ export function restoreActiveSession() {
   if (!draft) return;
   session = draft.session;
   lastActivityAt = Number(draft.lastActivityAt) || Date.parse(session.startedAt);
+  lastDone = draft.lastDone ?? null;
+  started = draft.started ?? null;
+  openIndex = Math.max(0, nextIncomplete((started?.index ?? lastDone?.index ?? 0) - 1));
   stale = Date.now() - lastActivityAt > STALE_AFTER_MS;
   if (!stale) {
     restoreRest(draft);
@@ -76,20 +80,27 @@ export function restoreActiveSession() {
 export function discardActiveSession() {
   session = null;
   stale = false;
-  openIndex = -1;
-  editingSet = null;
-  clearInterval(clockInterval);
+  openIndex = 0;
+  lastDone = null;
+  started = null;
   stopRest();
   setWakeLock(false);
   clearActiveSession();
 }
 
-setRestListener(persist);
-window.addEventListener("pagehide", persist);
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) persist();
-  else updateClock();
+const isShown = () => Boolean(session && !stale && root?.isConnected);
+
+setRestListeners({
+  onChange: persist,
+  onTick: (seconds, total) => isShown() && updateRest(seconds, total),
+  onEnd: ({ late }) => {
+    if (isShown()) afterRest({ late });
+    else if (session) showToast("Pause terminée");
+  },
 });
+window.addEventListener("pagehide", persist);
+document.addEventListener("visibilitychange", () => document.hidden && persist());
+window.addEventListener("hashchange", () => document.querySelectorAll(".session-dialog").forEach((dialog) => dialog.close()));
 
 /* ==================== Démarrage ==================== */
 
@@ -112,8 +123,9 @@ export async function startSession(profile, program, day, durationOption) {
     exercises,
   };
   stale = false;
-  openIndex = -1;
-  editingSet = null;
+  openIndex = 0;
+  lastDone = null;
+  started = null;
   setWakeLock(true);
   touch();
 }
@@ -157,102 +169,7 @@ function startingKg(name, suggestion, displayUnit) {
   return Number(lastTimes.get(name)?.[0].weight) || "";
 }
 
-/* ==================== État des exercices ==================== */
-
-const isSetDone = (ex, set) => (ex.type === "hold" ? Boolean(set.validated) : set.status != null);
-const isSuccess = (set) => set.status === "easy" || set.status === "hard";
-
-function countSets(ex) {
-  if (ex.type === "duration") return { done: ex.validated ? 1 : 0, total: 1 };
-  return { done: ex.sets.filter((set) => isSetDone(ex, set)).length, total: ex.sets.length };
-}
-
-function isComplete(ex) {
-  const { done, total } = countSets(ex);
-  return done === total;
-}
-
-function progressLabel(ex) {
-  const { done, total } = countSets(ex);
-  if (ex.type === "duration") return `${Number(ex.durationMinutes)} min`;
-  return done === total ? "Fait" : `${done} sur ${total}`;
-}
-
-/** Série affichée en grand : celle qu'on corrige, sinon la première pas encore faite (-1 si aucune). */
-function currentSet(ex) {
-  if (editingSet !== null && ex.sets[editingSet]) return editingSet;
-  return ex.sets.findIndex((set) => !isSetDone(ex, set));
-}
-
-/** Prochain exercice non terminé après `from`, en revenant au début si besoin (-1 si tout est fait). */
-function nextIncomplete(from = -1) {
-  const count = session.exercises.length;
-  for (let step = 1; step <= count; step++) {
-    const index = (from + step) % count;
-    if (!isComplete(session.exercises[index])) return index;
-  }
-  return -1;
-}
-
-/* ==================== Rendu ==================== */
-
-export async function renderActive(container) {
-  unit = (await getProfile()).unit === "lb" ? "lb" : "kg";
-  if (stale) {
-    renderStalePrompt(container);
-    return;
-  }
-
-  const sessions = await dbGetAll("sessions");
-  if (!session) return navigateTo("home");
-  loadHistory(sessions);
-  editingSet = null;
-  if (!session.exercises[openIndex] || isComplete(session.exercises[openIndex])) openIndex = nextIncomplete();
-
-  container.innerHTML = `
-    <div id="active-session">
-      <header class="session-top">
-        <a class="back" href="#/home"><span class="icon icon-chevron"></span>Aujourd'hui</a>
-        <div class="session-clock" id="session-timer-value" role="timer" aria-label="Temps de séance"></div>
-        <button class="end-button" data-action="finish">Terminer</button>
-        <div class="session-progress" aria-hidden="true">${session.exercises.map((ex) => `<span class="fam-${familyOfExercise(ex.name)}"></span>`).join("")}</div>
-      </header>
-
-      <h1>${escapeHtml(session.dayName)}</h1>
-      ${session.adjustments?.length ? `<p class="muted">Adaptée à ${session.targetDurationMinutes} min : ${escapeHtml(session.adjustments.join(", "))}.</p>` : ""}
-
-      <div class="section" id="exercise-list">${session.exercises.map(renderExercise).join("")}</div>
-
-      <div class="actions section">
-        <button class="btn btn-secondary" id="finish-bottom" data-action="finish">Mettre fin à la séance</button>
-      </div>
-    </div>
-  `;
-
-  root = container.querySelector("#active-session");
-  root.addEventListener("click", onClick);
-  root.addEventListener("input", onInput);
-  root.addEventListener("focusin", (event) => event.target.dataset.field && event.target.select());
-  root.addEventListener("focusout", onFocusOut);
-  refreshOverview();
-
-  clearInterval(clockInterval);
-  clockInterval = setInterval(updateClock, 500);
-  updateClock();
-}
-
-function elapsedSeconds(end = Date.now()) {
-  return Math.max(0, Math.floor((end - Date.parse(session.startedAt) - (session.pausedMs || 0)) / 1000));
-}
-
-function updateClock() {
-  const el = root?.querySelector("#session-timer-value");
-  if (!session || stale || !el) return;
-  const text = formatTime(elapsedSeconds());
-  if (el.textContent !== text) el.textContent = text;
-}
-
-/** Prépare "Dernière fois" et les records, à partir des séances enregistrées. */
+/** Prépare "La dernière fois" et les records, à partir des séances enregistrées. */
 function loadHistory(sessions) {
   lastTimes = new Map();
   const recentFirst = [...sessions].sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt));
@@ -272,226 +189,266 @@ function loadHistory(sessions) {
   }
 }
 
-/** Ex : "60 kg × 8, 8, 7", ou "60 kg × 8, 62,5 kg × 6" si la charge a changé. */
-function lastTimeLabel(name) {
-  const sets = lastTimes.get(name);
-  if (!sets) return "";
-  const groups = [];
-  for (const set of sets) {
-    const weight = Number(set.weight) || 0;
-    const group = groups.at(-1);
-    if (group?.weight === weight) group.reps.push(set.reps);
-    else groups.push({ weight, reps: [set.reps] });
-  }
-  return groups
-    .map(({ weight, reps }) => {
-      const known = reps.map(Number).filter((n) => n > 0).join(", ");
-      if (!weight) return known ? `${known} reps` : "";
-      return formatWeight(weight, unit) + (known ? ` × ${known}` : "");
-    })
-    .filter(Boolean)
-    .join(" puis ");
+/* ==================== État des exercices ==================== */
+
+const isSetDone = (ex, set) => (ex.type === "hold" ? Boolean(set.validated) : set.status != null);
+const isSuccess = (set) => set.status === "easy" || set.status === "hard";
+
+function countSets(ex) {
+  if (ex.type === "duration") return { done: ex.validated ? 1 : 0, total: 1 };
+  return { done: ex.sets.filter((set) => isSetDone(ex, set)).length, total: ex.sets.length };
 }
 
-function renderExercise(ex, index) {
-  const open = index === openIndex;
-  const classes = ["exercise", `fam-${familyOfExercise(ex.name)}`, open && "is-open", isComplete(ex) && "is-complete"].filter(Boolean).join(" ");
+function isComplete(ex) {
+  const { done, total } = countSets(ex);
+  return done === total;
+}
+
+/** Première série pas encore faite (-1 si aucune). */
+const currentSet = (ex) => (ex.type === "duration" ? 0 : ex.sets.findIndex((set) => !isSetDone(ex, set)));
+
+/** Vrai si la série affichée a été commencée. */
+const isStarted = () => started?.index === openIndex && started.set === currentSet(session.exercises[openIndex]);
+
+/** Prochain exercice non terminé après `from`, en revenant au début si besoin (-1 si tout est fait). */
+function nextIncomplete(from) {
+  const count = session.exercises.length;
+  for (let step = 1; step <= count; step++) {
+    const index = (from + step + count) % count;
+    if (!isComplete(session.exercises[index])) return index;
+  }
+  return -1;
+}
+
+/** Temps d'entraînement en secondes : montré seulement à la fin. */
+function elapsedSeconds(end) {
+  return Math.max(0, Math.floor((end - Date.parse(session.startedAt) - (session.pausedMs || 0)) / 1000));
+}
+
+const elapsedLabel = (end) => formatMinutes(Math.max(1, elapsedSeconds(end) / 60));
+
+/* ==================== Affichage ==================== */
+
+export async function renderActive(container) {
+  unit = (await getProfile()).unit === "lb" ? "lb" : "kg";
+  if (stale) {
+    renderStalePrompt(container);
+    return;
+  }
+  const sessions = await dbGetAll("sessions");
+  if (!session) return navigateTo("home");
+  loadHistory(sessions);
+
+  container.innerHTML = `<div class="live" id="active-session"></div>`;
+  root = container.querySelector("#active-session");
+  root.addEventListener("click", onClick);
+  show();
+}
+
+/** Dessine l'écran du moment : pause, exercice à faire ou fin. */
+function show({ go = false } = {}) {
+  if (isComplete(session.exercises[openIndex])) openIndex = Math.max(0, nextIncomplete(openIndex));
+  const allDone = nextIncomplete(-1) === -1;
+  const resting = !allDone && restRemaining() > 0;
+  root.innerHTML = `
+    <header class="live-top">
+      <a class="back" href="#/home"><span class="icon icon-chevron"></span>Aujourd'hui</a>
+      ${allDone ? "" : `<button class="end-button" data-action="finish">Arrêter</button>`}
+      <div class="live-progress" aria-hidden="true">
+        ${session.exercises.map((ex, i) => `<span class="${isComplete(ex) ? "is-done" : i === openIndex ? "is-current" : ""}"></span>`).join("")}
+      </div>
+    </header>
+    ${allDone ? renderEnd() : resting ? renderRest() : renderNow(go)}
+  `;
+  if (resting) updateRest(restRemaining(), getRestState().restTotal, { instant: true });
+}
+
+/** La série du moment : prête (carte sombre) ou en cours (carte dorée). Une consigne, un bouton. */
+function renderNow(go) {
+  const ex = session.exercises[openIndex];
+  const goal = describeGoal(ex);
+  const setIndex = currentSet(ex);
+  const total = countSets(ex).total;
+  const weight = ex.type === "reps" ? Number(ex.sets[setIndex].weight) : 0;
+  const next = nextLabel();
+  const running = isStarted();
+  const series = total > 1 ? `Série ${setIndex + 1}` : "";
+  const status = running ? `${series} en cours`.trim() : series ? `${series} sur ${total}` : "Prêt ?";
   return `
-    <section class="${classes}" data-exercise="${index}">
-      <button class="exercise-toggle" data-action="toggle" aria-expanded="${open}" aria-controls="exercise-body-${index}">
-        <span class="exercise-number"><b>${index + 1}</b><span class="icon icon-check"></span></span>
-        <span class="exercise-name">${escapeHtml(ex.name)}<span class="tags">${exerciseTag(ex.name)}</span></span>
-        <span class="exercise-progress">${progressLabel(ex)}</span>
-        <span class="icon icon-chevron"></span>
-      </button>
-      <div class="exercise-body" id="exercise-body-${index}" ${open ? "" : "hidden"}>${open ? renderBody(ex) : ""}</div>
+    <section class="now-card ${running ? "is-started" : ""} ${go ? "is-go" : ""}" data-exercise="${openIndex}">
+      <div class="now-head">
+        <span class="now-paper">${running ? renderDrawingMotion(ex.name) : renderDrawingFrame(ex.name, 0.5)}</span>
+        <div>
+          <h1>${escapeHtml(ex.name)}</h1>
+          <button type="button" class="now-video" data-drawing="${escapeHtml(ex.name)}"><span class="icon icon-play"></span>Voir la vidéo</button>
+        </div>
+      </div>
+      <div class="now-goal">
+        <p class="now-status" role="status">${status[0].toUpperCase()}${status.slice(1)}</p>
+        <p class="now-big">${goal.big}</p>
+        <p class="now-unit">${escapeHtml(goal.unit)}</p>
+        ${weight > 0 ? `<p class="now-weight">avec ${formatWeight(weight, unit)}</p>` : ""}
+      </div>
+      ${total > 1 ? `
+        <div class="now-sets" role="img" aria-label="Série ${setIndex + 1} sur ${total}">
+          ${ex.sets.map((set, i) => `<span class="${isSetDone(ex, set) ? "is-done" : i === setIndex ? "is-current" : ""}"></span>`).join("")}
+        </div>` : ""}
+      ${running
+        ? `<button class="now-done" data-action="done">J'ai fini${series ? " ma série" : ""}</button>`
+        : `<button class="now-done" data-action="start"><span class="icon icon-play"></span>Commencer${series ? " la série" : ""}</button>`}
+      ${go ? `<p class="now-go" aria-hidden="true">Go</p>` : ""}
+    </section>
+    <div class="now-more">
+      ${ex.type === "reps" ? `<button class="link" data-action="adjust">Changer le poids ou les répétitions</button>` : ""}
+      <button class="link" data-action="overview">${next ? `Ensuite : ${escapeHtml(next)}` : "Voir toute la séance"}</button>
+    </div>
+  `;
+}
+
+/** Exercice qui suivra celui affiché ("" si c'est le dernier). */
+function nextLabel() {
+  const next = nextIncomplete(openIndex);
+  return next === -1 || next === openIndex ? "" : session.exercises[next].name;
+}
+
+const FEELINGS = [["easy", "Facile"], ["hard", "Bien"], ["failed", "Ratée"]];
+
+/** Ressenti de la série qui vient d'être faite. */
+function renderFeeling(index, setIndex, question = "C'était comment ?") {
+  const set = session.exercises[index]?.sets?.[setIndex];
+  if (!set?.status) return "";
+  return `
+    <div class="feeling" data-exercise="${index}" data-set="${setIndex}">
+      <p id="feeling-title">${question}</p>
+      <div class="feeling-choices" role="group" aria-labelledby="feeling-title">
+        ${FEELINGS.map(([status, label]) => `<button data-action="status" data-status="${status}" aria-pressed="${set.status === status}">${label}</button>`).join("")}
+      </div>
+    </div>
+  `;
+}
+
+/** La pause, en plein milieu : un rond qui se vide autour du compte à rebours. */
+function renderRest() {
+  const ex = session.exercises[openIndex];
+  const sameExercise = lastDone?.index === openIndex;
+  return `
+    <section class="rest">
+      <h1>Pause</h1>
+      <div class="rest-ring" role="timer">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" /><circle class="rest-left" cx="50" cy="50" r="46" stroke-dasharray="${RING_LENGTH}" /></svg>
+        <span class="rest-count"></span>
+      </div>
+      ${lastDone ? renderFeeling(lastDone.index, lastDone.set) : ""}
+      <div class="rest-actions">
+        <button class="link" data-action="add-rest">+ 15 s</button>
+        <button class="link" data-action="skip-rest">Passer</button>
+      </div>
+      <p class="muted small">Ensuite : ${sameExercise ? `série ${currentSet(ex) + 1}` : escapeHtml(ex.name)}</p>
     </section>
   `;
 }
 
-function renderBody(ex) {
-  const info = [];
-  if (ex.isSubstituted) info.push(`Remplace : ${escapeHtml(ex.originalName)}`);
-  if (ex.note) info.push(escapeHtml(ex.note));
-  const last = lastTimeLabel(ex.name);
-  if (ex.type === "reps" && last) info.push(`La dernière fois : <strong>${last}</strong>`);
-  if (ex.suggestion) info.push(suggestionLabel(ex.suggestion));
+/** Met à jour le compte à rebours et le rond, sans redessiner la page. */
+function updateRest(seconds, total, { instant = false } = {}) {
+  const count = root.querySelector(".rest-count");
+  if (!count) return;
+  count.textContent = seconds < 60 ? String(seconds) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const ring = root.querySelector(".rest-left");
+  const offset = (left) => String(RING_LENGTH * (1 - Math.max(0, left) / total));
+  if (instant) {
+    ring.style.transition = "none";
+    ring.style.strokeDashoffset = offset(seconds);
+    ring.getBoundingClientRect(); // applique la position de départ avant l'animation
+    ring.style.transition = "";
+  }
+  ring.style.strokeDashoffset = offset(seconds - 1);
+}
 
-  const zone = session.objectiveId?.startsWith("zone-") ? session.objectiveLabel : "";
-
+/** Tout est fait : seul moment, avec l'arrêt, où le temps est montré. */
+function renderEnd() {
+  const sets = session.exercises.reduce((sum, ex) => sum + countSets(ex).done, 0);
   return `
-    ${renderDrawingButton(ex.name)}
-    ${info.length ? `<div class="exercise-info">${info.map((line) => `<p>${line}</p>`).join("")}</div>` : ""}
-    <div class="sets">${ex.type === "duration" ? renderDuration(ex) : renderSets(ex)}</div>
-    ${ex.type === "hold" ? "" : renderHelp(ex)}
+    <section class="live-end">
+      <span class="live-end-mark"><span class="icon icon-check"></span></span>
+      <h1>Séance terminée</h1>
+      <p class="live-end-time">${elapsedLabel(lastActivityAt)}</p>
+      <p class="muted">${plural(session.exercises.length, "exercice")}, ${plural(sets, "série")}</p>
+      ${lastDone ? renderFeeling(lastDone.index, lastDone.set, "Et la dernière série ?") : ""}
+      <button class="btn btn-primary btn-goal" data-action="finish">Enregistrer ma séance</button>
+      <button class="link" data-action="overview">Voir toute la séance</button>
+    </section>
   `;
 }
 
-function suggestionLabel(s) {
-  const weight = `<strong>${formatWeight(roundSuggestion(s.suggestedWeight, unit), unit)}</strong>`;
-  if (s.source === "initial") return `Pour commencer, essaie ${weight}. C'est une estimation, ajuste-la.`;
-  const reason = { easy: "c'était facile", hard: "c'était difficile", failed: "une série était ratée" }[s.outcome];
-  return `Aujourd'hui, essaie ${weight}${reason ? ` (la dernière fois, ${reason})` : ""}.`;
-}
+/* ==================== Actions ==================== */
 
-function renderDuration(ex) {
-  return `
-    <div class="panel set-panel">
-      <div class="set-panel-head"><h3>${Number(ex.durationMinutes)} min</h3><span class="muted">${ex.validated ? "Fait" : "À faire"}</span></div>
-      <div class="actions section">
-        <button class="btn ${ex.validated ? "btn-secondary" : "btn-primary"}" data-action="duration">${ex.validated ? "Annuler la validation" : "C'est fait"}</button>
-      </div>
-    </div>
-  `;
-}
-
-/** Une ligne par série ; celle à faire est ouverte en panneau blanc. */
-function renderSets(ex) {
-  const current = currentSet(ex);
-  return ex.sets
-    .map((set, i) => {
-      if (i === current) return ex.type === "hold" ? renderHoldPanel(set, i, ex.sets.length) : renderSetPanel(ex, set, i);
-      return renderSetLine(ex, set, i);
-    })
-    .join("");
-}
-
-const STATUS_TAGS = {
-  easy: `<span class="tag tag-done">Facile</span>`,
-  hard: `<span class="tag">Difficile</span>`,
-  failed: `<span class="tag tag-danger">Ratée</span>`,
-};
-
-const targetLabel = (set) => escapeHtml(set.targetLabel).replace("-", "\u2011").replace(" répétitions", "");
-
-function setResult(set) {
-  const weight = Number(set.weight) > 0 ? formatWeight(set.weight, unit) : "";
-  const reps = Number(set.reps) > 0 ? String(Number(set.reps)) : "";
-  if (weight && reps) return `${weight} × ${reps}`;
-  return weight || (reps ? `${reps} reps` : "");
-}
-
-function renderSetLine(ex, set, i) {
-  const done = isSetDone(ex, set);
-  let result = ex.type === "hold" ? escapeHtml(set.targetLabel).replace(/s$/, " s") : setResult(set);
-  if (!result) result = done ? "" : targetLabel(set);
-  const tag = ex.type === "hold" ? (done ? `<span class="tag tag-done">Fait</span>` : "") : STATUS_TAGS[set.status] || "";
-  return `
-    <button class="set-line ${done ? "" : "is-todo"}" data-action="edit" data-set="${i}" aria-label="Modifier la série ${i + 1}">
-      <span class="set-name">Série ${i + 1}</span>
-      <span class="set-result">${result}</span>
-      ${tag}
-    </button>
-  `;
-}
-
-function renderHoldPanel(set, i, total) {
-  return `
-    <div class="panel set-panel" data-set="${i}">
-      <div class="set-panel-head"><h3>Série ${i + 1} sur ${total}</h3><span class="muted">Tiens ${escapeHtml(set.targetLabel).replace(/s$/, " s")}</span></div>
-      <div class="actions section">
-        <button class="btn ${set.validated ? "btn-secondary" : "btn-primary"}" data-action="hold">${set.validated ? "Annuler la validation" : "C'est fait"}</button>
-      </div>
-    </div>
-  `;
-}
-
-/** Largeur du champ selon le nombre de caractères : garde le chiffre centré avec son unité. */
-const inputWidth = (value) => `${Math.max(1, String(value).length) + 0.4}ch`;
-
-function showValue(input, value) {
-  input.value = value;
-  input.style.width = inputWidth(value);
-}
-
-function renderSetPanel(ex, set, i) {
-  const withoutLoad = ex.equipment === "bodyweight" && !ex.showLoad && !(Number(set.weight) > 0);
-  const stepper = (field, value, label, mode, name) => `
-    <div class="stepper">
-      <button data-action="step" data-field-name="${field}" data-step="-1" aria-label="Moins de ${name}">−</button>
-      <label><input type="text" inputmode="${mode}" autocomplete="off" data-field="${field}" value="${value}" style="width:${inputWidth(value)}" placeholder="0" aria-label="${name}" /><span>${label}</span></label>
-      <button data-action="step" data-field-name="${field}" data-step="1" aria-label="Plus de ${name}">+</button>
-    </div>`;
-  const verdict = (status, label) => `<button data-action="status" data-status="${status}" aria-pressed="${set.status === status}">${label}</button>`;
-  const target = targetReps(set.targetLabel) ? `Vise ${targetLabel(set)}${/[a-z]/i.test(set.targetLabel.replace("répétitions", "")) ? "" : " reps"}` : "Fais le maximum";
-  return `
-    <div class="panel set-panel" data-set="${i}">
-      <div class="set-panel-head"><h3>Série ${i + 1} sur ${ex.sets.length}</h3><span class="muted">${target}</span></div>
-      <div class="steppers">
-        ${withoutLoad ? "" : stepper("weight", weightInputValue(set.weight, unit), unit, "decimal", "poids")}
-        ${stepper("reps", escapeHtml(set.reps), "reps", "numeric", "répétitions")}
-      </div>
-      <div class="verdict" role="group" aria-label="Comment était la série ?">
-        ${verdict("failed", "Ratée")}${verdict("hard", "Difficile")}${verdict("easy", "Facile")}
-      </div>
-      ${withoutLoad ? `<button class="link" data-action="load">Ajouter du poids</button>` : ""}
-    </div>
-  `;
-}
-
-/** Aide : remplacement et matériel. */
-function renderHelp(ex) {
-  return `
-    <div class="help-links">
-      <button class="link" data-action="substitute">${ex.equipment === "bodyweight" ? "Changer d'exercice" : "Matériel pris ? Remplacer"}</button>
-    </div>
-    <p class="muted small">Matériel : ${(EQUIPMENT_LABELS[ex.equipment] || "au choix").toLowerCase()}${ex.restSeconds ? `. Repos : ${ex.restSeconds % 60 ? `${Number(ex.restSeconds)} s` : `${ex.restSeconds / 60} min`}` : ""}</p>
-  `;
-}
-
-/* ==================== Mises à jour sur place ==================== */
-
-const blockAt = (index) => root.querySelector(`[data-exercise="${index}"]`);
-
-/** Barre de progression en haut et bouton Terminer (mis en avant quand tout est fait). */
-function refreshOverview() {
-  root.querySelectorAll(".session-progress span").forEach((dot, i) => {
-    dot.classList.toggle("is-done", isComplete(session.exercises[i]));
-    dot.classList.toggle("is-current", i === openIndex && !isComplete(session.exercises[i]));
-  });
-  const allDone = nextIncomplete() === -1;
-  const finish = root.querySelector("#finish-bottom");
-  finish.classList.toggle("btn-primary", allDone);
-  finish.classList.toggle("btn-secondary", !allDone);
-}
-
-/** Met à jour un exercice sans toucher au reste de la page. */
-function refreshExercise(index) {
-  const ex = session.exercises[index];
-  const block = blockAt(index);
-  block.classList.toggle("is-complete", isComplete(ex));
-  block.querySelector(".exercise-progress").textContent = progressLabel(ex);
-  if (index === openIndex) block.querySelector(".sets").innerHTML = ex.type === "duration" ? renderDuration(ex) : renderSets(ex);
-  refreshOverview();
-}
-
-function openExercise(index, { scroll = false } = {}) {
-  openIndex = index;
-  editingSet = null;
-  session.exercises.forEach((ex, i) => {
-    const block = blockAt(i);
-    const body = block.querySelector(".exercise-body");
-    const open = i === index;
-    block.classList.toggle("is-open", open);
-    body.hidden = !open;
-    body.innerHTML = open ? renderBody(ex) : "";
-    block.querySelector(".exercise-toggle").setAttribute("aria-expanded", String(open));
-  });
-  refreshOverview();
-  if (scroll && index >= 0) {
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    blockAt(index).scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+function onClick(event) {
+  const button = event.target.closest("[data-action]");
+  if (!button || !session) return;
+  const { action } = button.dataset;
+  if (action === "finish") return endSession();
+  if (action === "start") return startSet();
+  if (action === "done") return finishSet();
+  if (action === "adjust") return openAdjust(openIndex, currentSet(session.exercises[openIndex]));
+  if (action === "overview") return openOverview();
+  if (action === "add-rest") return addRest(15);
+  if (action === "skip-rest") {
+    stopRest();
+    return afterRest();
+  }
+  if (action === "status") {
+    const { exercise, set } = button.closest("[data-set]").dataset;
+    setFeeling(Number(exercise), Number(set), button.dataset.status);
+    button.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
   }
 }
 
-/** Exercice terminé : passe au suivant, sauf si l'utilisateur a déjà changé d'exercice. */
-function advanceIfComplete(index) {
-  const current = session;
-  if (!isComplete(session.exercises[index])) return;
-  setTimeout(() => {
-    if (session !== current || !root?.isConnected || openIndex !== index || !isComplete(session.exercises[index])) return;
-    openExercise(nextIncomplete(index), { scroll: true });
-  }, NEXT_EXERCISE_DELAY_MS);
+/** Lance la série affichée : « Go », puis la carte reste dorée jusqu'à la fin de la série. */
+function startSet() {
+  started = { index: openIndex, set: currentSet(session.exercises[openIndex]) };
+  touch();
+  show({ go: true });
+}
+
+/** Pause finie : même exercice, on repart tout de suite ; nouvel exercice, le temps de s'installer. */
+function afterRest({ late = false } = {}) {
+  if (!late && lastDone?.index === openIndex) startSet();
+  else show();
+}
+
+/** Valide la série en cours, puis lance la pause. */
+function finishSet() {
+  const index = openIndex;
+  const ex = session.exercises[index];
+  let rest = 0;
+  lastDone = null;
+  started = null;
+  if (ex.type === "duration") {
+    ex.validated = true;
+  } else {
+    const setIndex = currentSet(ex);
+    const set = ex.sets[setIndex];
+    if (ex.type === "hold") {
+      set.validated = true;
+      rest = HOLD_REST_SECONDS;
+    } else {
+      set.status = "hard"; // neutre : la charge est conservée, la pause permet de préciser
+      rest = ex.restSeconds;
+      announceRecord(ex, set);
+    }
+    lastDone = { index, set: setIndex };
+  }
+  touch();
+  if (nextIncomplete(-1) !== -1) startRest(rest);
+  show();
+  window.scrollTo(0, 0);
+}
+
+function setFeeling(index, setIndex, status) {
+  const ex = session.exercises[index];
+  ex.sets[setIndex].status = status;
+  announceRecord(ex, ex.sets[setIndex]);
+  touch();
 }
 
 function announceRecord(ex, set) {
@@ -500,138 +457,6 @@ function announceRecord(ex, set) {
   if (!isSuccess(set) || best === undefined || weight <= best + 0.01) return;
   bestWeights.set(ex.name, weight);
   showToast(`Nouveau record : ${ex.name}, ${formatWeight(weight, unit)}`, { duration: 3600 });
-}
-
-/* ==================== Actions ==================== */
-
-const WEIGHT_STEP = { kg: 2.5, lb: 5 };
-
-/** Boutons − et + : charge par pas de 2,5 kg (5 lb), répétitions une par une. */
-function step(index, setIndex, field, direction) {
-  const set = session.exercises[index].sets[setIndex];
-  if (field === "reps") {
-    set.reps = Math.min(MAX_REPS, Math.max(0, (Number(set.reps) || 0) + direction)) || "";
-  } else {
-    const shown = Math.round(fromKg(Number(set.weight) || 0, unit) * 100) / 100;
-    const next = Math.min(maxWeight(), Math.max(0, shown + direction * WEIGHT_STEP[unit]));
-    setWeight(session.exercises[index], setIndex, next ? toKg(next, unit) : "");
-  }
-}
-
-const maxWeight = () => fromKg(MAX_WEIGHT_KG, unit);
-
-/** Applique une charge à une série, et aux suivantes pas encore faites ni modifiées. */
-function setWeight(ex, setIndex, kg) {
-  ex.sets[setIndex].weight = kg;
-  ex.sets[setIndex].edited = true;
-  for (const next of ex.sets.slice(setIndex + 1)) {
-    if (next.status == null && !next.edited) next.weight = kg;
-  }
-}
-
-function onClick(event) {
-  const button = event.target.closest("[data-action]");
-  if (!button || !session) return;
-  const { action } = button.dataset;
-  if (action === "finish") return endSession();
-
-  const index = Number(button.closest("[data-exercise]").dataset.exercise);
-  const ex = session.exercises[index];
-  if (action === "toggle") return openExercise(openIndex === index ? -1 : index);
-  if (action === "substitute") return substitute(index);
-
-  const setIndex = Number(button.closest("[data-set]")?.dataset.set);
-  if (action === "edit") {
-    editingSet = setIndex;
-    return refreshExercise(index);
-  }
-  if (action === "load") {
-    ex.showLoad = true;
-    return refreshExercise(index);
-  }
-  if (action === "step") {
-    step(index, setIndex, button.dataset.fieldName, Number(button.dataset.step));
-    const panel = button.closest(".set-panel");
-    const field = button.dataset.fieldName;
-    const set = ex.sets[setIndex];
-    showValue(panel.querySelector(`[data-field="${field}"]`), field === "weight" ? weightInputValue(set.weight, unit) : set.reps);
-    refreshLines(index);
-    return touch();
-  }
-
-  let done;
-  let rest = 0;
-  if (action === "duration") {
-    ex.validated = !ex.validated;
-    done = ex.validated;
-  } else {
-    const set = ex.sets[setIndex];
-    if (action === "hold") {
-      set.validated = !set.validated;
-      done = set.validated;
-      rest = HOLD_REST_SECONDS;
-    } else {
-      // Un second appui sur le même statut l'annule ; corriger une série ne relance pas le repos.
-      const wasDone = set.status != null;
-      set.status = set.status === button.dataset.status ? null : button.dataset.status;
-      done = set.status != null;
-      rest = wasDone && done ? 0 : ex.restSeconds;
-      announceRecord(ex, set);
-    }
-  }
-  editingSet = null;
-  touch();
-  if (!done) stopRest();
-  else startRest(rest);
-  refreshExercise(index);
-  advanceIfComplete(index);
-}
-
-/** Met à jour les lignes des autres séries sans recréer le panneau en cours de saisie. */
-function refreshLines(index) {
-  const ex = session.exercises[index];
-  blockAt(index)
-    .querySelectorAll(".set-line")
-    .forEach((line) => {
-      line.outerHTML = renderSetLine(ex, ex.sets[Number(line.dataset.set)], Number(line.dataset.set));
-    });
-}
-
-function fieldContext(input) {
-  const index = Number(input.closest("[data-exercise]").dataset.exercise);
-  const setIndex = Number(input.closest("[data-set]").dataset.set);
-  return { index, setIndex, ex: session.exercises[index], set: session.exercises[index].sets[setIndex] };
-}
-
-function onInput(event) {
-  const input = event.target;
-  const { field } = input.dataset;
-  if (!field || !session) return;
-  const { index, setIndex, ex, set } = fieldContext(input);
-  input.style.width = inputWidth(input.value);
-
-  const value =
-    field === "reps"
-      ? parseNumber(input.value, { max: MAX_REPS, integer: true })
-      : parseNumber(input.value, { max: maxWeight() });
-  input.classList.toggle("is-invalid", value === null);
-  if (value === null) return; // saisie incorrecte : la dernière valeur valable est gardée
-
-  if (field === "reps") set.reps = value;
-  else setWeight(ex, setIndex, value === "" ? "" : toKg(value, unit));
-  refreshLines(index);
-  touch();
-}
-
-/** En quittant un champ, réaffiche la valeur réellement enregistrée. */
-function onFocusOut(event) {
-  const input = event.target;
-  const { field } = input.dataset;
-  if (!field || !session) return;
-  if (!input.isConnected) return;
-  const { set } = fieldContext(input);
-  input.classList.remove("is-invalid");
-  showValue(input, field === "weight" ? weightInputValue(set.weight, unit) : set.reps);
 }
 
 async function substitute(index) {
@@ -663,14 +488,208 @@ async function substitute(index) {
   } else {
     ex.validated = false;
   }
+  if (lastDone?.index === index) lastDone = null;
+  started = null;
   stopRest();
   touch();
-  editingSet = null;
-  if (root.isConnected) {
-    blockAt(index).outerHTML = renderExercise(ex, index);
-    refreshOverview();
-  }
+  if (root.isConnected) show();
   showToast(`Remplacé par : ${nextName}`);
+}
+
+/* ==================== Fenêtres ==================== */
+
+/** Fenêtre simple : se ferme avec un bouton à valeur, Échap ou un appui à côté. */
+function openDialog(content, { onClose = () => {} } = {}) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "panel end-dialog session-dialog";
+  dialog.innerHTML = content;
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) return dialog.close();
+    const button = event.target.closest("button[value]");
+    if (button) dialog.close(button.value);
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    onClose(dialog.returnValue);
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+/* ---------- Changer le poids ou les répétitions ---------- */
+
+function lastTimeLabel(name) {
+  const sets = lastTimes.get(name);
+  if (!sets) return "";
+  const groups = [];
+  for (const set of sets) {
+    const weight = Number(set.weight) || 0;
+    const group = groups.at(-1);
+    if (group?.weight === weight) group.reps.push(set.reps);
+    else groups.push({ weight, reps: [set.reps] });
+  }
+  return groups
+    .map(({ weight, reps }) => {
+      const known = reps.map(Number).filter((n) => n > 0).join(", ");
+      if (!weight) return known ? `${known} répétitions` : "";
+      return formatWeight(weight, unit) + (known ? ` × ${known}` : "");
+    })
+    .filter(Boolean)
+    .join(" puis ");
+}
+
+function suggestionLabel(s) {
+  const weight = `<strong>${formatWeight(roundSuggestion(s.suggestedWeight, unit), unit)}</strong>`;
+  if (s.source === "initial") return `Pour commencer, essaie ${weight}. C'est une estimation, ajuste-la.`;
+  const reason = { easy: "c'était facile", hard: "la charge était bonne", failed: "une série était ratée" }[s.outcome];
+  return `Aujourd'hui, essaie ${weight}${reason ? ` (la dernière fois, ${reason})` : ""}.`;
+}
+
+function renderStepper(field, value, label, mode) {
+  return `
+    <div class="stepper">
+      <button type="button" data-step="-1" data-field-name="${field}" aria-label="Moins de ${label}">−</button>
+      <label><input type="text" inputmode="${mode}" autocomplete="off" data-field="${field}" value="${escapeHtml(value)}" placeholder="0" /><span>${label}</span></label>
+      <button type="button" data-step="1" data-field-name="${field}" aria-label="Plus de ${label}">+</button>
+    </div>
+  `;
+}
+
+const fieldValue = (set, field) => (field === "weight" ? weightInputValue(set.weight, unit) : String(set.reps));
+
+function openAdjust(index, setIndex) {
+  const ex = session.exercises[index];
+  const set = ex.sets[setIndex];
+  const last = lastTimeLabel(ex.name);
+  const hints = [last && `La dernière fois : <strong>${last}</strong>`, ex.suggestion && suggestionLabel(ex.suggestion)].filter(Boolean);
+
+  const steppers = () => {
+    const withoutLoad = ex.equipment === "bodyweight" && !ex.showLoad && !(Number(set.weight) > 0);
+    return `
+      ${withoutLoad ? "" : renderStepper("weight", fieldValue(set, "weight"), unit === "lb" ? "lb" : "kg", "decimal")}
+      ${renderStepper("reps", fieldValue(set, "reps"), "répétitions", "numeric")}
+      ${withoutLoad ? `<button type="button" class="link" data-load>Ajouter du poids</button>` : ""}
+    `;
+  };
+  const dialog = openDialog(
+    `
+      <h2 tabindex="-1" autofocus>${escapeHtml(ex.name)}</h2>
+      <p class="muted">Série ${setIndex + 1} sur ${ex.sets.length}</p>
+      <div class="steppers">${steppers()}</div>
+      ${renderFeeling(index, setIndex)}
+      ${hints.map((hint) => `<p class="muted small">${hint}</p>`).join("")}
+      <button class="btn btn-primary" value="ok">C'est bon</button>
+    `,
+    { onClose: () => isShown() && show() }
+  );
+
+  dialog.addEventListener("click", (event) => {
+    if (event.target.closest("[data-load]")) {
+      ex.showLoad = true;
+      dialog.querySelector(".steppers").innerHTML = steppers();
+      return;
+    }
+    const feeling = event.target.closest("[data-status]");
+    if (feeling) {
+      setFeeling(index, setIndex, feeling.dataset.status);
+      dialog.querySelectorAll("[data-status]").forEach((b) => b.setAttribute("aria-pressed", String(b === feeling)));
+      return;
+    }
+    const button = event.target.closest("[data-step]");
+    if (!button) return;
+    const { fieldName, step } = button.dataset;
+    stepField(ex, setIndex, fieldName, Number(step));
+    dialog.querySelector(`[data-field="${fieldName}"]`).value = fieldValue(set, fieldName);
+    touch();
+  });
+  dialog.addEventListener("focusin", (event) => event.target.dataset.field && event.target.select());
+  dialog.addEventListener("input", (event) => {
+    const { field } = event.target.dataset;
+    const value = field === "reps" ? parseNumber(event.target.value, { max: MAX_REPS, integer: true }) : parseNumber(event.target.value, { max: maxWeight() });
+    event.target.classList.toggle("is-invalid", value === null);
+    if (value === null) return; // saisie incorrecte : la dernière valeur valable est gardée
+    if (field === "reps") setReps(ex, setIndex, value);
+    else setWeight(ex, setIndex, value === "" ? "" : toKg(value, unit));
+    touch();
+  });
+  dialog.addEventListener("focusout", (event) => {
+    const { field } = event.target.dataset;
+    if (!field) return;
+    event.target.classList.remove("is-invalid");
+    event.target.value = fieldValue(set, field); // réaffiche la valeur réellement enregistrée
+  });
+}
+
+const maxWeight = () => fromKg(MAX_WEIGHT_KG, unit);
+
+/** Boutons − et + : charge par pas de 2,5 kg (5 lb), répétitions une par une. */
+function stepField(ex, setIndex, field, direction) {
+  const set = ex.sets[setIndex];
+  if (field === "reps") {
+    setReps(ex, setIndex, Math.min(MAX_REPS, Math.max(0, (Number(set.reps) || 0) + direction)) || "");
+    return;
+  }
+  const shown = Math.round(fromKg(Number(set.weight) || 0, unit) * 100) / 100;
+  const next = Math.min(maxWeight(), Math.max(0, shown + direction * WEIGHT_STEP[unit]));
+  setWeight(ex, setIndex, next ? toKg(next, unit) : "");
+}
+
+function setReps(ex, setIndex, reps) {
+  ex.sets[setIndex].reps = reps;
+}
+
+/** Applique une charge à une série, et aux suivantes pas encore faites ni modifiées. */
+function setWeight(ex, setIndex, kg) {
+  ex.sets[setIndex].weight = kg;
+  ex.sets[setIndex].edited = true;
+  for (const next of ex.sets.slice(setIndex + 1)) {
+    if (next.status == null && !next.edited) next.weight = kg;
+  }
+}
+
+/* ---------- Toute la séance ---------- */
+
+function setResult(set) {
+  const weight = Number(set.weight) > 0 ? formatWeight(set.weight, unit) : "";
+  const reps = Number(set.reps) > 0 ? String(Number(set.reps)) : "";
+  if (weight && reps) return `${weight} × ${reps}`;
+  return weight || (reps ? `${reps} répétitions` : "Faite");
+}
+
+function renderOverviewItem(ex, index) {
+  const complete = isComplete(ex);
+  const { done, total } = countSets(ex);
+  const state = complete ? "Fait" : index === openIndex ? "En cours" : done ? `${done} sur ${total}` : describeGoal(ex).summary;
+  const doneSets = ex.type === "reps" ? ex.sets.filter((set) => set.status != null) : [];
+  return `
+    <li>
+      <button type="button" class="row" ${complete ? "disabled" : `data-open="${index}"`}>
+        <span class="ready-number ${complete ? "is-done" : index === openIndex ? "is-current" : ""}">${complete ? `<span class="icon icon-check"></span>` : index + 1}</span>
+        <span class="row-main"><span class="row-title">${escapeHtml(ex.name)}</span><span class="row-sub">${escapeHtml(state)}</span></span>
+      </button>
+      ${doneSets.length ? `<div class="overview-sets">${doneSets.map((set) => `<button type="button" class="chip" data-edit="${set.index}" data-index="${index}" aria-label="Modifier la série ${set.index + 1}">${setResult(set)}</button>`).join("")}</div>` : ""}
+      ${index === openIndex && !complete && ex.type !== "hold" ? `<button type="button" class="link" data-substitute="${index}">${ex.equipment === "bodyweight" ? "Changer d'exercice" : "Matériel pris ? Remplacer"}</button>` : ""}
+    </li>
+  `;
+}
+
+function openOverview() {
+  const dialog = openDialog(`
+    <h2 tabindex="-1" autofocus>${escapeHtml(session.dayName)}</h2>
+    ${session.adjustments?.length ? `<p class="muted small">Adaptée à ${session.targetDurationMinutes} min : ${escapeHtml(session.adjustments.join(", "))}.</p>` : ""}
+    <ol class="overview">${session.exercises.map(renderOverviewItem).join("")}</ol>
+    <button class="btn btn-secondary" value="close">Fermer</button>
+  `);
+  dialog.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-open], [data-edit], [data-substitute]");
+    if (!button) return;
+    dialog.close();
+    if (button.dataset.edit) return openAdjust(Number(button.dataset.index), Number(button.dataset.edit));
+    if (button.dataset.substitute) return substitute(Number(button.dataset.substitute));
+    openIndex = Number(button.dataset.open);
+    show();
+  });
 }
 
 /* ==================== Fin de séance ==================== */
@@ -692,34 +711,27 @@ export function endSession() {
   const counts = session.exercises.map(countSets);
   const done = counts.reduce((sum, c) => sum + c.done, 0);
   const total = counts.reduce((sum, c) => sum + c.total, 0);
-  // Une séance oubliée depuis des heures s'arrête à la dernière action, pas maintenant.
-  const end = stale ? lastActivityAt : Date.now();
+  // Séance finie ou oubliée depuis des heures : elle s'arrête à la dernière action, pas maintenant.
+  const end = stale || done === total ? lastActivityAt : Date.now();
   if (done === total) return saveSession(end);
 
-  const dialog = document.createElement("dialog");
-  dialog.className = "panel end-dialog";
-  dialog.setAttribute("aria-labelledby", "end-title");
-  dialog.innerHTML = `
-    <h2 id="end-title">Mettre fin à la séance ?</h2>
-    <p class="muted">${done ? `Tu as fait ${done} série${done > 1 ? "s" : ""} sur ${total}.` : "Aucune série n'est faite : il n'y a rien à enregistrer."}</p>
-    <div class="actions">
-      ${done ? `<button class="btn btn-primary" value="save">Enregistrer et terminer</button>` : ""}
-      <button class="btn btn-delete" value="delete">Supprimer la séance</button>
-      <button class="btn btn-secondary" value="continue">Continuer la séance</button>
-    </div>
-  `;
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) return dialog.close(); // appui à côté du panneau
-    const button = event.target.closest("button");
-    if (button) dialog.close(button.value);
-  });
-  dialog.addEventListener("close", () => {
-    dialog.remove();
-    if (dialog.returnValue === "save") saveSession(end);
-    if (dialog.returnValue === "delete") deleteSession();
-  });
-  document.body.append(dialog);
-  dialog.showModal();
+  openDialog(
+    `
+      <h2 tabindex="-1" autofocus>Mettre fin à la séance ?</h2>
+      <p class="muted">${done ? `Tu t'es entraîné ${elapsedLabel(end)} et tu as fait ${plural(done, "série")} sur ${total}.` : "Aucune série n'est faite : il n'y a rien à enregistrer."}</p>
+      <div class="actions">
+        ${done ? `<button class="btn btn-primary" value="save">Enregistrer et terminer</button>` : ""}
+        <button class="btn btn-delete" value="delete">Supprimer la séance</button>
+        <button class="btn btn-secondary" value="continue">Continuer la séance</button>
+      </div>
+    `,
+    {
+      onClose: (choice) => {
+        if (choice === "save") saveSession(end);
+        if (choice === "delete") deleteSession();
+      },
+    }
+  );
 }
 
 /** Enregistre la séance. Le brouillon n'est effacé qu'une fois l'écriture réussie. */

@@ -2,11 +2,11 @@
  * progressionEngine.js — Moteur de progression intelligente.
  * -----------------------------------------------------------------------
  * Analyse, à la fin de chaque séance, la difficulté de chaque série d'un
- * exercice (facile / difficile / ratée) et calcule une suggestion de charge
+ * exercice (facile / bien / ratée) et calcule une suggestion de charge
  * pour la prochaine fois que cet exercice sera proposé, selon des règles
  * simples et fixes :
  *   - toutes les séries "faciles"      -> charge légèrement augmentée
- *   - au moins une série "difficile"   -> charge conservée
+ *   - au moins une série "bien"        -> charge conservée
  *   - au moins une série "ratée"       -> charge légèrement réduite
  *
  * Entièrement local (pas d'IA externe, pas d'appel réseau) : un moteur de
@@ -37,7 +37,7 @@ export function determineOutcome(sets) {
   if (statuses.length === 0) return null; // rien de renseigné, pas d'analyse possible
   if (statuses.includes("failed")) return "failed";
   if (statuses.every((s) => s === "easy")) return "easy";
-  return "hard"; // au moins une série difficile, ou un mélange facile/difficile
+  return "hard"; // série bien, ou mélange facile et bien
 }
 
 /** Calcule la charge suggérée pour la prochaine séance selon l'issue observée. */
@@ -58,7 +58,7 @@ function averageWeight(sets) {
 function outcomeRationale(outcome) {
   if (outcome === "easy") return "Toutes les séries précédentes étaient faciles : charge augmentée.";
   if (outcome === "failed") return "Au moins une série précédente a été ratée : charge réduite.";
-  return "Au moins une série précédente était difficile : charge conservée.";
+  return "La charge était bonne : elle est conservée.";
 }
 
 /**

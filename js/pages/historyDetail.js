@@ -4,7 +4,7 @@ import { renderEmpty } from "../components/ui.js";
 import { formatMinutes, escapeHtml, formatWeight } from "../units.js";
 import { familyOfExercise, exerciseTag } from "../data/families.js";
 
-function statusTag(set) { const status = set?.status; if (status === "easy") return '<span class="tag tag-done">Facile</span>'; if (status === "hard") return '<span class="tag">Difficile</span>'; if (status === "failed") return '<span class="tag tag-danger">Ratée</span>'; return '<span class="tag">Non faite</span>'; }
+function statusTag(set) { const status = set?.status; if (status === "easy") return '<span class="tag tag-done">Facile</span>'; if (status === "hard") return '<span class="tag">Bien</span>'; if (status === "failed") return '<span class="tag tag-danger">Ratée</span>'; return '<span class="tag">Non faite</span>'; }
 function setValue(set, unit) { const weight = Number(set?.weight), reps = Number(set?.reps); if (weight > 0 && reps > 0) return `${formatWeight(weight, unit)} × ${reps}`; if (weight > 0) return formatWeight(weight, unit); if (reps > 0) return `${reps} reps`; return ""; }
 function exerciseMarkup(ex, unit) {
   const family = familyOfExercise(ex.name);

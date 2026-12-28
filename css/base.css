@@ -35,7 +35,6 @@ img { display: block; max-width: 100%; }
 @keyframes enter { from { opacity: 0; } }
 body.has-session .view { padding-bottom: calc(var(--tabbar) + var(--safe-b) + 112px); }
 body.full .view { padding-bottom: calc(var(--safe-b) + var(--s7)); }
-body.has-rest.full .view { padding-bottom: calc(var(--safe-b) + 128px); }
 body.has-hero .view { padding-top: 0; }
 
 @media (prefers-reduced-motion: reduce) {
