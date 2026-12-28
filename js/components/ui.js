@@ -1,5 +1,4 @@
 /** ui.js — Petits morceaux d'interface partagés entre les pages. */
-import { escapeHtml } from "../units.js";
 
 const PROGRESS_PAGES = [
   ["stats", "Résumé"],
@@ -34,16 +33,3 @@ export function plural(count, word, plural = `${word}s`) {
   return `${count} ${count > 1 ? plural : word}`;
 }
 
-/**
- * Boutons "Voir la vidéo" et "Voir la photo" d'un exercice : recherche externe, car héberger ces
- * images poserait un problème de droits. zone (ex : "Fessiers") précise la recherche.
- */
-export function renderExerciseLinks(name, zone = "") {
-  const query = (text) => encodeURIComponent(`${name} ${zone} ${text}`.replace(/\s+/g, " "));
-  const link = (href, icon, label) =>
-    `<a href="${href}" target="_blank" rel="noopener noreferrer" aria-label="${label} : ${escapeHtml(name)}"><span class="icon icon-${icon}"></span>${label}</a>`;
-  return `<div class="show-how">${
-    link(`https://www.youtube.com/results?search_query=${query("exercice musculation technique")}`, "video", "Voir la vidéo") +
-    link(`https://www.google.com/search?tbm=isch&q=${query("exercice musculation position")}`, "photo", "Voir la photo")
-  }</div>`;
-}

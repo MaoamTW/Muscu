@@ -23,6 +23,8 @@ import * as statsPage from "./pages/stats.js";
 import * as recordsPage from "./pages/records.js";
 import * as profilePage from "./pages/profile.js";
 import { getActiveSessionInfo, restoreActiveSession } from "./pages/sessionActive.js";
+import { DRAWINGS } from "./data/drawings.js";
+import "./components/drawing.js";
 
 const BACK_TO = {
   program: { route: "program", label: "Programme" },
@@ -38,12 +40,13 @@ const ROUTES = {
   exercises: { page: exercisesPage, tab: "program", title: "Exercices", back: BACK_TO.program },
   body: { page: bodyPage, tab: "body", header: "none", hero: true },
   "body-zone": { page: bodyPage, tab: "body", back: BACK_TO.body },
+  "body-model": { page: bodyPage, tab: "body", header: "none", hero: true },
   stats: { page: statsPage, tab: "stats", title: "Progrès", photo: "stats" },
   records: { page: recordsPage, tab: "stats", title: "Progrès", photo: "stats" },
   history: { page: historyPage, tab: "stats", title: "Progrès", photo: "stats" },
   "history-detail": { page: historyDetailPage, tab: "stats", title: "Séance", back: BACK_TO.history },
   profile: { page: profilePage, tab: "profile", title: "Profil", photo: "profile" },
-  onboarding: { page: onboardingPage, full: true, title: "Objectif", back: BACK_TO.program },
+  onboarding: { page: onboardingPage, full: true, header: "none", hero: true },
   session: { page: sessionPage, full: true, header: "none" },
   warmup: { page: warmupPage, full: true, title: "Échauffement", back: BACK_TO.home },
 };
@@ -53,24 +56,22 @@ const isMonth = (param) => /^\d{4}-\d{1,2}$/.test(param);
 function resolve(name, param) {
   if (name === "history" && param && !isMonth(param)) return "history-detail";
   if (name === "body" && bodyPage.zoneTitle(param)) return "body-zone";
+  if (name === "body" && (param === "male" || param === "female")) return "body-model";
   return ROUTES[name] ? name : "home";
 }
 
-let hasObjective = false;
-
 function renderChrome(name, param) {
   const key = resolve(name, param);
-  const route = ROUTES[key];
-  const back = key === "onboarding" && !hasObjective ? null : route.back; // premier lancement : rien derrière
+  const route = key === "body-zone" ? { ...ROUTES[key], back: { route: bodyPage.bodyBackRoute(), label: "Corps" } } : ROUTES[key];
   document.body.classList.toggle("full", Boolean(route.full));
   document.body.classList.toggle("has-hero", Boolean(route.hero));
 
   const header = document.getElementById("app-header");
-  header.hidden = route.header === "none" || (key === "onboarding" && !hasObjective);
+  header.hidden = route.header === "none";
   header.classList.toggle("is-root", Boolean(route.photo));
   header.innerHTML = `
     ${route.photo ? `<img class="topbar-photo is-${route.photo}" src="images/salle.webp" alt="" />` : ""}
-    ${back ? `<a class="back" href="#/${back.route}"><span class="icon icon-chevron"></span>${back.label}</a>` : ""}
+    ${route.back ? `<a class="back" href="#/${route.back.route}"><span class="icon icon-chevron"></span>${route.back.label}</a>` : ""}
     <h1>${key === "body-zone" ? bodyPage.zoneTitle(param) : route.title ?? ""}</h1>
   `;
 
@@ -100,21 +101,21 @@ async function bootstrap() {
   restoreActiveSession(); // reprend une séance interrompue, s'il y en a une
 
   for (const [name, route] of Object.entries(ROUTES)) {
-    if (!["history", "history-detail", "body-zone"].includes(name)) registerRoute(name, route.page.render);
+    if (!["history", "history-detail", "body-zone", "body-model"].includes(name)) registerRoute(name, route.page.render);
   }
   registerRoute("history", (view, param) => ROUTES[resolve("history", param)].page.render(view, param));
+  registerRoute("body", (view, param) => bodyPage.render(view, param));
   registerRoute("calendar", () => navigateTo("history")); // ancienne adresse
   setNotFoundHandler(homePage.render);
 
-  hasObjective = Boolean((await getProfile()).objective);
-  setOnNavigate(async (name, param) => {
+  setOnNavigate((name, param) => {
     if (name !== "home") homePage.cleanup();
     warmupPage.stopWarmup();
     renderChrome(name, param);
-    hasObjective = Boolean((await getProfile()).objective);
   });
 
   if (window.location.hash.length <= 1) {
+    const hasObjective = Boolean((await getProfile()).objective);
     history.replaceState(null, "", hasObjective ? "#/home" : "#/onboarding");
   }
   startRouter();
@@ -125,6 +126,14 @@ async function bootstrap() {
       navigator.serviceWorker.register("service-worker.js").catch((err) => {
         console.warn("Service worker non enregistré :", err);
       });
+
+    // Les dessins des exercices se téléchargent en arrière-plan, pour marcher aussi hors ligne.
+    const saveDrawings = () =>
+      navigator.serviceWorker.ready.then(({ active }) =>
+        active?.postMessage({ type: "CACHE_DRAWINGS", ids: Object.values(DRAWINGS).map(({ id }) => id) })
+      );
+    saveDrawings();
+    navigator.serviceWorker.addEventListener("controllerchange", saveDrawings); // nouvelle version installée
     // La page est souvent déjà chargée à ce stade : "load" ne se déclencherait plus.
     if (document.readyState === "complete") registerWorker();
     else window.addEventListener("load", registerWorker, { once: true });

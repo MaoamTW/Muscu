@@ -68,6 +68,14 @@ function targetedBlockName(groups, category, day) {
   return `Mobilité et étirements dynamiques ${zone}${activation}`;
 }
 
+function targetedExamples(groups) {
+  const hasUpper = [...groups].some((group) => UPPER_GROUPS.includes(group));
+  const hasLower = [...groups].some((group) => LOWER_GROUPS.includes(group));
+  if (hasLower && !hasUpper) return ["Rotations de hanches", "Mobilité chevilles (genou au mur)"];
+  if (hasUpper && !hasLower) return ["Rotations d'épaules au bâton", "Chat-vache (dos)"];
+  return ["Rotations de hanches", "Rotations d'épaules au bâton"];
+}
+
 /**
  * Génère l'échauffement pour un jour de programme donné.
  * @param {{objectiveId: string}} program
@@ -77,10 +85,12 @@ function targetedBlockName(groups, category, day) {
 export function generateWarmup(program, day) {
   const category = warmupCategory(program.objectiveId);
   const groups = muscleGroupsInDay(day);
+  const cardio = cardioLabel(category);
+  const cardioExamples = cardio.includes("rameur") ? ["Vélo elliptique", "Rameur"] : cardio.includes("elliptique") ? ["Vélo elliptique"] : [];
 
   const blocks = [
-    { name: cardioLabel(category), durationSeconds: CARDIO_MINUTES * 60, kind: "cardio" },
-    { name: targetedBlockName(groups, category, day), durationSeconds: TARGETED_MINUTES * 60, kind: "targeted" },
+    { name: cardio, durationSeconds: CARDIO_MINUTES * 60, kind: "cardio", examples: cardioExamples },
+    { name: targetedBlockName(groups, category, day), durationSeconds: TARGETED_MINUTES * 60, kind: "targeted", examples: targetedExamples(groups) },
   ];
 
   const totalSeconds = blocks.reduce((sum, b) => sum + b.durationSeconds, 0);

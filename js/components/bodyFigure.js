@@ -9,7 +9,7 @@ const picture = (model, view) => `<image href="images/corps/${model}-${view}.web
 /** Corps entier : chaque muscle est un lien vers sa page. */
 export function renderBodyMap(model, view) {
   return `
-    <svg class="body-map" viewBox="20 0 760 1400" role="group" aria-label="${model === "female" ? "Femme" : "Homme"}, vue de ${view}">
+    <svg class="body-map" viewBox="20 0 760 1400" preserveAspectRatio="xMidYMid meet" role="group" aria-label="${model === "female" ? "Femme" : "Homme"}, vue de ${view}">
       ${picture(model, view)}
       ${zonesFor(model, view)
         .map(({ id, label, d }) => `<a href="#/body/${id}" class="zone fam-${zoneFamily(id)}" aria-label="${label}"><path d="${d}" /></a>`)

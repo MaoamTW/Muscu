@@ -189,9 +189,4 @@ body:not(.full) .rest-timer-bar { display: none !important; }
 .block .stat:nth-last-child(-n + 2) { border-bottom: 0; }
 .block.is-danger { background: var(--danger-soft); }
 
-/* Boutons "montre-moi l'exercice" */
-.show-how { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
-.show-how a { display: flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s2); background: var(--wood-soft); border: 1px solid var(--wood); border-radius: var(--r-control); color: var(--wood); font-weight: var(--w-strong); white-space: nowrap; }
-.show-how a:hover { background: var(--wood); color: var(--on-wood); }
-.show-how .icon { width: 22px; height: 22px; }
 .block > .row:last-child { padding-bottom: 0; border-bottom: 0; }

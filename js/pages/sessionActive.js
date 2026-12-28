@@ -15,7 +15,7 @@ import { exerciseTag, familyOfExercise } from "../data/families.js";
 import { pickReplacement } from "../engine/substitutionEngine.js";
 import { adaptDayToDuration, HOLD_REST_SECONDS } from "../engine/durationAdapter.js";
 import { showToast } from "../components/toast.js";
-import { renderExerciseLinks } from "../components/ui.js";
+import { renderDrawingButton } from "../components/drawing.js";
 import { startRest, stopRest, restoreRest, getRestState, setRestListener, formatTime } from "../components/restTimer.js";
 import { setWakeLock } from "../components/wakeLock.js";
 import { navigateTo, renderCurrentRoute } from "../router.js";
@@ -320,7 +320,7 @@ function renderBody(ex) {
   const zone = session.objectiveId?.startsWith("zone-") ? session.objectiveLabel : "";
 
   return `
-    ${renderExerciseLinks(ex.name, zone)}
+    ${renderDrawingButton(ex.name)}
     ${info.length ? `<div class="exercise-info">${info.map((line) => `<p>${line}</p>`).join("")}</div>` : ""}
     <div class="sets">${ex.type === "duration" ? renderDuration(ex) : renderSets(ex)}</div>
     ${ex.type === "hold" ? "" : renderHelp(ex)}

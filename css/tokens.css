@@ -17,6 +17,8 @@
   --panel-text: #ffffff;
   --panel-text-2: #bdbcb6;
   --wood: #f3b469;
+  --paper: #ffffff;
+  --ink: #171717;
   --wood-press: #e0a056;
   --wood-deep: #f3b469;
   --wood-soft: #2b2013;
@@ -50,6 +52,9 @@
   --scene-bench-c: rgba(10,10,10,.78);
   --time-glass: rgba(10,10,10,.68);
   --greeting-bar: #f3e1c4;
+  --choice-low: #101010;
+  --choice-gold: #46341f;
+  --wood-light: #fbcb91;
   --poitrine: #7fbdf2; --poitrine-soft: #14283a;
   --dos: #46c2ae; --dos-soft: #0f2c28;
   --bras: #ecd04f; --bras-soft: #302a10;
@@ -64,7 +69,7 @@
   --t-display: 2rem; --t-title: 1.375rem; --t-lead: 1.125rem; --t-body: 1rem; --t-small: .875rem;
   --w-text: 500; --w-strong: 700;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 28px; --s7: 40px;
-  --r-control: 10px; --r-panel: 18px; --r-full: 999px;
+  --r-control: 10px; --r-choice: 14px; --r-panel: 18px; --r-full: 999px;
   --quick: 140ms; --move: 220ms; --ease: cubic-bezier(.2,.7,.2,1);
   --app-width: 520px; --tabbar: 64px; --topbar: 52px;
   --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);

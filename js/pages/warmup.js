@@ -11,8 +11,13 @@ import { formatTime } from "../components/restTimer.js";
 import { setWakeLock } from "../components/wakeLock.js";
 import { navigateTo } from "../router.js";
 import { hasActiveSession } from "./sessionActive.js";
+import { renderDrawingButton } from "../components/drawing.js";
 
 let interval = null;
+
+/** Dessins des mouvements conseillés pour une étape. */
+const renderExamples = ({ examples = [] }) =>
+  examples.length ? `<div class="warmup-examples">${examples.map((name) => renderDrawingButton(name, false, name)).join("")}</div>` : "";
 
 /** Arrête l'échauffement en cours (appelé aussi quand on quitte la page). */
 export function stopWarmup() {
@@ -39,7 +44,7 @@ export async function render(container) {
         .map(
           (b) => `
         <li class="row">
-          <span class="row-main row-title">${b.name}</span>
+          <div class="row-main"><span class="row-title">${b.name}</span>${renderExamples(b)}</div>
           <span class="row-value">${Math.round(b.durationSeconds / 60)} min</span>
         </li>`
         )
@@ -76,6 +81,7 @@ function run(container, blocks) {
       <section class="panel is-warmup">
         <p class="muted">Étape ${index + 1} sur ${blocks.length}</p>
         <h2>${blocks[index].name}</h2>
+        ${renderExamples(blocks[index])}
         <div class="countdown" role="timer"></div>
         <div class="rest-timer-track"><div class="rest-timer-fill"></div></div>
         <div class="actions section">
