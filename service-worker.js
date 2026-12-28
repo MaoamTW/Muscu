@@ -8,7 +8,7 @@
  * téléphones gardent l'ancienne version.
  */
 
-const CACHE_NAME = "forge-cache-v31";
+const CACHE_NAME = "forge-cache-v32";
 const DRAWINGS_CACHE = "forge-dessins-v1";
 
 const APP_SHELL_FILES = [

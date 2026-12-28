@@ -94,12 +94,12 @@ function renderZone(container, profile, model, zoneId) {
   if (back) back.href = `#/body/${model}`;
   const examples = BODY_EXERCISES[zoneId];
   container.innerHTML = `
-    <div class="closeup-frame"><img class="body-backdrop" src="images/salle.webp" alt="" />${renderBodyCloseUp(model, zoneId)}</div>
+    <div class="closeup-frame">${renderBodyCloseUp(model, zoneId)}</div>
     <section class="zone-choice"><h2>Comment veux-tu t'entraîner ?</h2>
       <div class="mode-cards">
         ${[["gear", "Avec matériel"], ["body", "Poids du corps"]].map(([key, title]) => {
           const first = examples[key][0];
-          return `<button type="button" class="mode-card mode-pick" data-mode="${key}"><strong>${title}</strong><span class="mode-paper">${renderDrawingFrame(first.name, 0.5)}</span></button>`;
+          return `<button type="button" class="mode-card" data-mode="${key}"><strong>${title}</strong><span class="mode-paper">${renderDrawingFrame(first.name, 0.5)}</span></button>`;
         }).join("")}
       </div>
     </section>`;

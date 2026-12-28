@@ -68,6 +68,8 @@ function renderChrome(name, param) {
   const route = key === "body-zone" ? { ...ROUTES[key], back: { route: bodyPage.bodyBackRoute(), label: "Corps" } } : ROUTES[key];
   document.body.classList.toggle("full", Boolean(route.full));
   document.body.classList.toggle("has-hero", Boolean(route.hero));
+  // Écrans sans photo à eux : la montagne est affichée derrière, fixe.
+  document.body.classList.toggle("has-backdrop", !route.photo && !route.hero);
 
   const header = document.getElementById("app-header");
   header.hidden = route.header === "none";
