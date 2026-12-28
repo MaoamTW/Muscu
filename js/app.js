@@ -40,7 +40,7 @@ const BACK_TO = {
 // tab : onglet allumé. header "none" : la page dessine elle-même son haut d'écran.
 const ROUTES = {
   home: { page: homePage, tab: "home", header: "none", hero: true },
-  program: { page: programPage, tab: "program", title: "Programme", rootTitle: true },
+  program: { page: programPage, tab: "program", header: "none", hero: true },
   exercises: { page: exercisesPage, tab: "program", title: "Exercices", back: BACK_TO.program },
   body: { page: bodyPage, tab: "body", header: "none", hero: true },
   "body-zone": { page: bodyPage, tab: "body", back: BACK_TO.body },
@@ -49,7 +49,7 @@ const ROUTES = {
   records: { page: recordsPage, tab: "stats", title: "Progrès", rootTitle: true },
   history: { page: historyPage, tab: "stats", title: "Progrès", rootTitle: true },
   "history-detail": { page: historyDetailPage, tab: "stats", title: "Séance", back: BACK_TO.history },
-  profile: { page: profilePage, tab: "profile", title: "Profil", rootTitle: true },
+  profile: { page: profilePage, tab: "profile", header: "none", hero: true },
   onboarding: { page: onboardingPage, full: true, header: "none", hero: true },
   session: { page: sessionPage, full: true, header: "none" },
   ready: { page: readyPage, full: true, header: "none" },
@@ -114,15 +114,16 @@ function renderChrome(name, param) {
     else tab.removeAttribute("aria-current");
   });
 
-  // Inutile pendant la séance, et sur l'accueil qui la propose déjà en grand.
-  const info = route.full || key === "home" ? null : getActiveSessionInfo();
+  // Inutile pendant la séance, et sur Aujourd'hui et Programme qui la proposent déjà en grand.
+  const info = route.full || key === "home" || key === "program" ? null : getActiveSessionInfo();
   const bar = document.getElementById("session-bar");
   bar.hidden = !info;
   document.body.classList.toggle("has-session", Boolean(info));
   if (info) {
     bar.innerHTML = `
+      <span class="icon icon-dumbbell"></span>
       <span class="session-bar-text"><strong>${escapeHtml(info.dayName)}</strong><span>Séance en cours, ${info.done} sur ${info.total} exercices</span></span>
-      <span class="link">Reprendre</span>
+      <span class="session-bar-go"><span class="icon icon-play"></span>Reprendre</span>
     `;
   }
 }
@@ -155,6 +156,14 @@ async function bootstrap() {
   startRouter();
   initStretch();
   initSwipe({ header: previewHeader });
+
+  // Grandes images prêtes d'avance : le premier glissement vers Programme ne saccade pas.
+  const warmUp = () => ["images/muscles.webp", "images/programme.webp", "images/profil.webp"].forEach((src) => {
+    const image = new Image();
+    image.src = src;
+    image.decode().catch(() => {});
+  });
+  (window.requestIdleCallback ?? ((run) => setTimeout(run, 1200)))(warmUp);
   await renderCurrentRoute();
 
   if ("serviceWorker" in navigator) {

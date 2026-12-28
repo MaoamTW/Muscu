@@ -50,7 +50,9 @@ export function hasActiveSession() {
 /** Résumé pour la barre "Séance en cours" et l'accueil (null si aucune séance). */
 export function getActiveSessionInfo() {
   if (!session) return null;
-  return { dayName: session.dayName, done: session.exercises.filter(isComplete).length, total: session.exercises.length };
+  const counts = session.exercises.map(countSets);
+  const sum = (key) => counts.reduce((total, count) => total + count[key], 0);
+  return { objectiveId: session.objectiveId, dayName: session.dayName, setsDone: sum("done"), setsTotal: sum("total"), done: session.exercises.filter(isComplete).length, total: session.exercises.length };
 }
 
 /* ==================== Sauvegarde continue ==================== */
@@ -345,7 +347,7 @@ function renderNow(go) {
   return `
     <section class="now-card ${running ? "is-started" : ""} ${go ? "is-go" : ""}" data-exercise="${openIndex}">
       <div class="now-head">
-        <span class="now-paper">${running ? renderDrawingMotion(ex.name) : renderDrawingFrame(ex.name, 0.5)}</span>
+        <button type="button" class="now-paper" data-drawing="${escapeHtml(ex.name)}" aria-label="Voir la vidéo : ${escapeHtml(ex.name)}">${running ? renderDrawingMotion(ex.name) : renderDrawingFrame(ex.name, 0.5)}</button>
         <div>
           <h1>${escapeHtml(ex.name)}</h1>
           <button type="button" class="now-video" data-drawing="${escapeHtml(ex.name)}"><span class="icon icon-play"></span>Voir la vidéo</button>

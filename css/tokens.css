@@ -28,6 +28,8 @@
   --on-leaf: #10190b;
   --danger: #ff7a74;
   --danger-soft: #331b18;
+  --danger-line: rgba(255, 122, 116, .4);
+  --danger-low: #1f1110;
   --danger-deep: #ff8f88;
   --scrim: rgba(12, 12, 11, 0.94);
   --fade-0: rgba(12, 12, 11, 0);
@@ -52,6 +54,8 @@
   --scene-bench-c: rgba(10,10,10,.78);
   --time-glass: rgba(10,10,10,.68);
   --greeting-bar: #f3e1c4;
+  --program-glass: rgba(22, 21, 20, .9);
+  --wood-dim: #8a6a42;
   --choice-low: #101010;
   --choice-gold: #46341f;
   --on-wood-soft: rgba(23, 16, 10, .2);

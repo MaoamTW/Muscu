@@ -5,7 +5,7 @@
  * avec elle laisse un bloc noir. Toutes les photos sont donc fixes (CSS). Ici,
  * elles grandissent quand on tire et s'effacent quand le contenu passe dessus.
  */
-const PHOTOS = ".scene, .goal-photo";
+const PHOTOS = ".scene, .goal-photo, .program-photo";
 const FADE_DISTANCE = 0.6; // part de la hauteur de la photo à défiler pour qu'elle disparaisse
 
 function update() {

@@ -8,7 +8,7 @@
  * téléphones gardent l'ancienne version.
  */
 
-const CACHE_NAME = "forge-cache-v38";
+const CACHE_NAME = "forge-cache-v43";
 const DRAWINGS_CACHE = "forge-dessins-v1";
 
 const APP_SHELL_FILES = [
@@ -43,6 +43,9 @@ const APP_SHELL_FILES = [
   "./js/engine/warmupGenerator.js",
   "./js/engine/activeSession.js",
   "./js/engine/nextDay.js",
+  "./js/engine/weekPlan.js",
+  "./js/engine/progressEngine.js",
+  "./js/data/muscles.js",
   "./js/components/ui.js",
   "./js/components/stretch.js",
   "./js/components/screenFix.js",
@@ -76,6 +79,9 @@ const APP_SHELL_FILES = [
 
   "./images/salle.webp",
   "./images/disque.webp",
+  "./images/programme.webp",
+  "./images/profil.webp",
+  "./images/muscles.webp",
   "./images/objectif.webp",
   "./images/zones/full-body.webp",
   "./images/zones/haut-du-corps.webp",

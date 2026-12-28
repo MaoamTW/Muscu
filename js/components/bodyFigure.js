@@ -29,3 +29,17 @@ export function renderBodyCloseUp(model, zoneId) {
     </svg>
   `;
 }
+
+/** Corps entier dont les muscles s'allument. levels : 0 (gris) à 1 (doré vif) par zone. */
+export function renderBodyHeat(model, view, levels) {
+  const lit = zonesFor(model, view).filter(({ id }) => levels[id] > 0);
+  return `
+    <figure>
+      <svg class="heat-map" viewBox="20 0 760 1400" role="img" aria-label="Vue de ${view} : ${lit.map(({ label }) => label).join(", ") || "aucun muscle travaillé"}">
+        ${picture(model, view)}
+        ${lit.map(({ id, d }) => `<path d="${d}" style="--level:${(0.28 + levels[id] * 0.62).toFixed(2)}" />`).join("")}
+      </svg>
+      <figcaption>${view === "dos" ? "Dos" : "Face"}</figcaption>
+    </figure>
+  `;
+}

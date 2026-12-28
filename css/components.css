@@ -45,11 +45,13 @@
   display: flex; align-items: center; gap: var(--s3);
   width: calc(100% - 2 * var(--s3)); max-width: calc(var(--app-width) - 2 * var(--s3)); min-height: 60px;
   padding: var(--s2) var(--s4);
-  background: var(--panel); color: var(--panel-text); border-radius: var(--r-panel); box-shadow: var(--shadow-float);
+  background: linear-gradient(to bottom, var(--panel-2), var(--panel)); color: var(--panel-text); border: 1px solid var(--edge); border-radius: var(--r-panel); box-shadow: var(--shadow-float);
 }
+.session-bar > .icon { width: 28px; height: 28px; color: var(--wood); }
 .session-bar-text { flex: 1; min-width: 0; line-height: 1.25; }
 .session-bar-text span { display: block; color: var(--panel-text-2); font-size: var(--t-small); }
-.session-bar .link { color: var(--wood-deep); font-weight: var(--w-strong); }
+.session-bar-go { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding-left: var(--s3); border-left: 1px solid var(--line-strong); color: var(--wood); font-weight: var(--w-strong); }
+@media (max-width: 359px) { .session-bar > .icon { display: none; } }
 
 /* ---------- Boutons ---------- */
 .btn {
@@ -65,6 +67,8 @@
 .btn:disabled { background: var(--ink-2); color: var(--text-2); cursor: not-allowed; transform: none; }
 .btn-secondary { background: var(--ink-2); color: var(--text); border-color: var(--line-strong); }
 .btn-secondary:hover { background: var(--line); }
+.btn-outline { background: transparent; color: var(--text); border-color: var(--line-strong); }
+.btn-outline:hover { background: var(--ink-2); }
 .btn-danger { background: transparent; color: var(--danger); border-color: var(--danger); }
 .btn-danger:hover { background: var(--danger-soft); }
 .panel .btn-secondary { background: var(--panel-2); color: var(--panel-text); border-color: var(--edge); }
@@ -125,20 +129,8 @@ a.row:hover .row-title, button.row:hover .row-title { color: var(--wood); }
 
 
 /* ---------- Chiffres et graphiques ---------- */
-.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--line); }
-.stat { padding: var(--s4) 0; border-bottom: 1px solid var(--line); }
-.stat:nth-child(even) { padding-left: var(--s4); border-left: 1px solid var(--line); }
-.stat-value { display: block; font-family: var(--font-figures); font-weight: var(--w-strong); font-size: 2.125rem; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stat-value small { font-size: var(--t-body); color: var(--text-2); }
-.stat-label { color: var(--text-2); font-size: var(--t-small); }
 .meter { display: block; height: 6px; margin-top: var(--s2); background: var(--ink-2); border-radius: var(--r-full); overflow: hidden; }
 .meter > span { display: block; height: 100%; background: var(--wood); border-radius: inherit; transform-origin: left; }
-.chart { display: block; width: 100%; height: auto; }
-.chart rect { fill: var(--line); }
-.chart rect.has-value { fill: var(--wood-press); }
-.chart rect.is-current { fill: var(--wood); }
-.chart text { fill: var(--text-2); font-family: var(--font); font-size: 11px; }
-.chart text.is-value { fill: var(--text); font-family: var(--font-figures); font-weight: 700; }
 
 /* ---------- Formulaires ---------- */
 .field { display: grid; gap: var(--s2); margin-bottom: var(--s4); }
@@ -175,15 +167,12 @@ body.has-session .toast-root { bottom: calc(var(--tabbar) + var(--safe-b) + 84px
 .fam-tag { background: var(--fam-soft); color: var(--fam); font-weight: var(--w-strong); }
 
 .fam-title { color: var(--fam); }
-.meter.fam > span { background: var(--fam); }
 
 /* Bloc : regroupe ce qui va ensemble. La barre du haut porte la couleur de la famille. */
 .block { margin-top: var(--s4); padding: var(--s4); background: var(--ink-1); border: 1px solid var(--edge); border-radius: var(--r-panel); overflow: hidden; }
 .block.fam { background: linear-gradient(var(--fam), var(--fam)) top / 100% 5px no-repeat var(--ink-1); }
 .block > .list { border-top: 0; margin-bottom: calc(-1 * var(--s3)); }
 .block > .list > :last-child, .block > .list > :last-child > .row:last-child { border-bottom: 0; }
-.block .stats { border-top: 0; }
-.block .stat:nth-last-child(-n + 2) { border-bottom: 0; }
 .block.is-danger { background: var(--danger-soft); }
 
 .block > .row:last-child { padding-bottom: 0; border-bottom: 0; }

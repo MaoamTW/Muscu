@@ -6,14 +6,12 @@
  * ce qui garantit une mise à jour automatique dès qu'une séance est ajoutée.
  * Entièrement local, aucun appel réseau.
  */
-import { dbGetAll } from "../db.js";
-import { getEquipmentInfo } from "../data/equipment.js";
 import { targetReps } from "../units.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Numéro du jour calendaire local (insensible aux changements d'heure). */
-function dayNumber(date) {
+export function dayNumber(date) {
   const d = new Date(date);
   return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS);
 }
@@ -39,21 +37,8 @@ function exerciseVolume(ex) {
   }, 0);
 }
 
-function sessionVolume(session) {
+export function sessionVolume(session) {
   return (session.exercises || []).reduce((sum, ex) => sum + exerciseVolume(ex), 0);
-}
-
-/** Nombre de jours calendaires consécutifs avec une séance, jusqu'à aujourd'hui ou hier. */
-export function computeStreak(sessions) {
-  const days = new Set(sessions.map((s) => dayNumber(s.startedAt)));
-  const today = dayNumber(new Date());
-  let day = days.has(today) ? today : today - 1;
-  let streak = 0;
-  while (days.has(day)) {
-    streak += 1;
-    day -= 1;
-  }
-  return streak;
 }
 
 /** Séances de la semaine en cours (du lundi au dimanche). */
@@ -62,49 +47,15 @@ export function sessionsThisWeek(sessions) {
   return sessions.filter((s) => isoWeekKey(new Date(s.startedAt)) === week);
 }
 
-/** Regroupe un total (volume ou nombre de séances) par semaine ISO ou par mois. */
-function groupByPeriod(sessions, periodKeyFn, valueFn) {
-  const map = new Map();
-  for (const s of sessions) {
-    const key = periodKeyFn(new Date(s.startedAt));
-    map.set(key, (map.get(key) || 0) + valueFn(s));
-  }
-  return map;
-}
-
-/** Les 8 dernières semaines de volume, dans l'ordre chronologique. */
-function weeklyProgression(sessions) {
-  const now = new Date();
-  const weeks = [];
-  for (let i = 7; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i * 7);
-    weeks.push(isoWeekKey(d));
-  }
-  const volumeByWeek = groupByPeriod(sessions, isoWeekKey, sessionVolume);
-  return weeks.map((key) => ({ label: key.split("-S")[1] ? `S${key.split("-S")[1]}` : key, value: volumeByWeek.get(key) || 0 }));
-}
-
-/** Les 12 derniers mois de volume, dans l'ordre chronologique. */
-function annualProgression(sessions) {
-  const now = new Date();
-  const months = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleDateString("fr-FR", { month: "short" }) });
-  }
-  const volumeByMonth = groupByPeriod(
-    sessions,
-    (d) => `${d.getFullYear()}-${d.getMonth()}`,
-    sessionVolume
-  );
-  return months.map((m) => ({ label: m.label, value: volumeByMonth.get(m.key) || 0 }));
-}
+/** Au moins une série réussie, tenue ou une durée faite. */
+const wasDone = (ex) => Boolean(ex.validated) || (ex.sets || []).some((set) => set.validated || set.status === "easy" || set.status === "hard");
 
 /** Nombre de séances par exercice, trié décroissant. */
-function topExercises(sessions, limit = 5) {
+export function topExercises(sessions, limit = 5) {
   const counts = new Map();
   for (const s of sessions) {
     for (const ex of s.exercises || []) {
+      if (!wasDone(ex)) continue; // prévu mais pas fait : ne compte pas
       counts.set(ex.name, (counts.get(ex.name) || 0) + 1);
     }
   }
@@ -112,26 +63,6 @@ function topExercises(sessions, limit = 5) {
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count)
     .slice(0, limit);
-}
-
-/** Volume soulevé par groupe musculaire, à partir de la bibliothèque d'exercices. */
-async function muscleGroupBreakdown(sessions) {
-  const exercises = await dbGetAll("exercises");
-  const groupByName = new Map(exercises.map((e) => [e.name, e.muscleGroup]));
-
-  const volumeByGroup = new Map();
-  for (const s of sessions) {
-    for (const ex of s.exercises || []) {
-      const volume = exerciseVolume(ex);
-      if (volume <= 0) continue;
-      const group = groupByName.get(ex.name) || getEquipmentInfo(ex.name).muscleGroup;
-      volumeByGroup.set(group, (volumeByGroup.get(group) || 0) + volume);
-    }
-  }
-  const total = [...volumeByGroup.values()].reduce((a, b) => a + b, 0);
-  return [...volumeByGroup.entries()]
-    .map(([group, volume]) => ({ group, volume, percent: total > 0 ? volume / total : 0 }))
-    .sort((a, b) => b.volume - a.volume);
 }
 
 /**
@@ -161,22 +92,4 @@ export function personalRecords(sessions) {
   return [...bestByExercise.entries()]
     .map(([exerciseName, { weight, date }]) => ({ exerciseName, weight, date }))
     .sort((a, b) => b.weight - a.weight);
-}
-
-/** Calcule l'ensemble des statistiques affichées par la page Statistiques. */
-export async function computeStats() {
-  const sessions = await dbGetAll("sessions");
-  sessions.sort((a, b) => new Date(a.startedAt) - new Date(b.startedAt));
-
-  return {
-    totalSessions: sessions.length,
-    totalMinutes: Math.round(sessions.reduce((sum, s) => sum + (s.durationSeconds || 0), 0) / 60),
-    totalVolume: sessions.reduce((sum, s) => sum + sessionVolume(s), 0),
-    streak: computeStreak(sessions),
-    weeklyProgression: weeklyProgression(sessions),
-    annualProgression: annualProgression(sessions),
-    topExercises: topExercises(sessions),
-    muscleGroups: await muscleGroupBreakdown(sessions),
-    records: personalRecords(sessions),
-  };
 }

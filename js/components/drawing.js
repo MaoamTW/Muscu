@@ -2,6 +2,8 @@
 import { DRAWINGS } from "../data/drawings.js";
 import { BODY_EXERCISES } from "../data/bodyExercises.js";
 import { EXERCISE_TIPS } from "../data/exerciseTips.js";
+import { EXERCISE_MUSCLES, MUSCLES_SHEET } from "../data/muscles.js";
+import { ZONES } from "../data/bodyZones.js";
 import { escapeHtml } from "../units.js";
 
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -10,6 +12,9 @@ let activeFrame = 0;
 let timer = null;
 let raf = null;
 let priorFocus = null;
+let origin = null; // élément touché : la fiche en sort et y retourne
+const OPEN_MS = 420;
+const CLOSE_MS = 300;
 
 /** Bouton qui ouvre le dessin. compact : icône seule. label : texte du bouton. */
 export function renderDrawingButton(name, compact = false, label = "Voir la vidéo") {
@@ -25,6 +30,20 @@ export function renderDrawingFrame(name, position = 0) {
 }
 
 /** Petit dessin en boucle pour l'aperçu. */
+const MUSCLES_ORDER = Object.keys(EXERCISE_MUSCLES);
+
+/** Illustration réaliste : la pose, muscles travaillés en doré ("" si l'exercice est personnel). */
+export function renderMuscles(name) {
+  const index = MUSCLES_ORDER.indexOf(name);
+  if (index === -1) return `<span class="muscles-art is-empty"><span class="icon icon-dumbbell"></span></span>`;
+  const { cols, rows } = MUSCLES_SHEET;
+  const x = ((index % cols) * 100) / (cols - 1);
+  const y = (Math.floor(index / cols) * 100) / (rows - 1);
+  return `<span class="muscles-art" style="background-size:${cols * 100}% ${rows * 100}%;background-position:${x.toFixed(3)}% ${y.toFixed(3)}%"></span>`;
+}
+
+const musclesLabel = (name) => (EXERCISE_MUSCLES[name] ?? []).map((id) => ZONES[id].label).join(", ");
+
 /** Dessin qui bouge en boucle (animation CSS). */
 export function renderDrawingMotion(name) {
   const drawing = DRAWINGS[name];
@@ -75,13 +94,66 @@ function stopPlayback() {
   raf = null;
 }
 
-function closeDrawing() {
-  if (!activeDialog) return;
+/* ---------- Ouverture et fermeture, comme une app sur iPhone ---------- */
+
+/** Partie de la fiche qui sort du bouton : le dessin s'il est à l'écran, sinon toute la fiche. */
+function heartOf(dialog) {
+  const sheet = dialog.getBoundingClientRect();
+  const drawing = dialog.querySelector(".drawing-animation .drawing-frame").getBoundingClientRect();
+  const visible = drawing.bottom > sheet.top + 80 && drawing.height;
+  const box = visible ? drawing : sheet;
+  return { sheet, x: box.left - sheet.left, y: box.top - sheet.top, width: box.width, height: box.height };
+}
+
+/** Image de départ : la fiche réduite et découpée pour tenir exactement dans le bouton touché. */
+function shrunkInto(dialog, target) {
+  const { sheet, x, y, width, height } = heartOf(dialog);
+  const scale = Math.max(target.width / width, target.height / height);
+  const cut = { width: target.width / scale, height: target.height / scale };
+  const left = x + (width - cut.width) / 2;
+  const top = y + (height - cut.height) / 2;
+  const radius = Math.min(16, target.height / 2) / scale;
+  return {
+    transform: `translate(${target.left - sheet.left - left * scale}px, ${target.top - sheet.top - top * scale}px) scale(${scale})`,
+    clipPath: `inset(${top}px ${sheet.width - left - cut.width}px ${sheet.height - top - cut.height}px ${left}px round ${radius}px)`,
+  };
+}
+
+const OPENED = { transform: "none", clipPath: "inset(0px 0px 0px 0px round 0px)" };
+
+/** Le bouton d'origine, s'il est encore à l'écran. */
+function originBox() {
+  const box = origin?.isConnected ? origin.getBoundingClientRect() : null;
+  return box?.width && box.bottom > 0 && box.top < window.innerHeight ? box : null;
+}
+
+function growFromOrigin(dialog) {
+  const box = originBox();
+  if (!box || reduceMotion()) return;
+  dialog.classList.add("is-growing");
+  const { transform, clipPath } = shrunkInto(dialog, box);
+  dialog.animate([{ transform, clipPath, transformOrigin: "0 0" }, { ...OPENED, transformOrigin: "0 0" }], { duration: OPEN_MS, easing: "cubic-bezier(.22, .9, .24, 1)" }).finished
+    .catch(() => {})
+    .then(() => dialog.classList.remove("is-growing"));
+}
+
+/** Ferme la fiche. Avec animation, elle rentre dans le bouton d'où elle est sortie. */
+async function closeDrawing({ animated = false } = {}) {
+  const dialog = activeDialog;
+  if (!dialog || dialog.classList.contains("is-shrinking")) return;
+  const box = animated && !reduceMotion() ? originBox() : null;
+  if (box) {
+    dialog.classList.add("is-shrinking");
+    const { transform, clipPath } = shrunkInto(dialog, box);
+    const animation = dialog.animate([{ ...OPENED, transformOrigin: "0 0" }, { transform, clipPath, transformOrigin: "0 0" }], { duration: CLOSE_MS, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" });
+    await animation.finished.catch(() => {});
+    if (activeDialog !== dialog) return; // déjà fermée entre-temps (changement de page)
+  }
   stopPlayback();
-  activeDialog.close();
-  activeDialog.remove();
   activeDialog = null;
-  if (priorFocus?.isConnected) priorFocus.focus();
+  dialog.close();
+  dialog.remove();
+  if (priorFocus?.isConnected) priorFocus.focus({ preventScroll: true });
 }
 
 function setFrame(index) {
@@ -123,7 +195,11 @@ function play() {
   raf = requestAnimationFrame(step);
 }
 
-export function openDrawing(name) {
+/**
+ * Fiche d'un exercice. goal : consigne de la séance ("4 séries × 8–10 reps, Repos 90 s"), facultative.
+ * from : élément d'où la fiche s'agrandit.
+ */
+export function openDrawing(name, { goal = "", from = null } = {}) {
   const drawing = DRAWINGS[name];
   if (!drawing) return;
   closeDrawing();
@@ -137,6 +213,8 @@ export function openDrawing(name) {
   dialog.innerHTML = `
     <button class="drawing-close" type="button" aria-label="Fermer">×</button>
     <h2 tabindex="-1">${escapeHtml(name)}</h2>
+    ${goal ? `<p class="drawing-goal">${escapeHtml(goal)}</p>` : ""}
+    ${musclesLabel(name) ? `<p class="drawing-muscles">Muscles : ${musclesLabel(name)}</p>` : ""}
     <div class="drawing-animation">${renderDrawingFrame(name)}</div>
     <p class="drawing-error" hidden>Dessin pas encore téléchargé. Réessaie avec du réseau.</p>
     <button class="btn btn-secondary drawing-play" type="button" data-play>Lecture</button>
@@ -145,13 +223,16 @@ export function openDrawing(name) {
     <section class="drawing-tip"><h3>À retenir</h3><p>${escapeHtml(findTip(name))}</p></section>`;
   document.body.append(dialog);
   activeDialog = dialog;
+  origin = from;
   dialog.showModal();
-  dialog.querySelector(".drawing-close").addEventListener("click", closeDrawing);
+  growFromOrigin(dialog);
+  dialog.querySelector(".drawing-close").addEventListener("click", () => closeDrawing({ animated: true }));
   dialog.querySelector("[data-play]").addEventListener("click", (event) => {
     if (event.currentTarget.textContent === "Pause") { stopPlayback(); event.currentTarget.textContent = "Lecture"; }
     else play();
   });
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) closeDrawing(); });
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) closeDrawing({ animated: true }); });
+  dialog.addEventListener("cancel", (event) => { event.preventDefault(); closeDrawing({ animated: true }); });
   dialog.addEventListener("close", () => { if (activeDialog === dialog) closeDrawing(); });
   const image = dialog.querySelector(".drawing-animation img");
   image.addEventListener("error", () => { dialog.querySelector(".drawing-error").hidden = false; });
@@ -161,10 +242,10 @@ export function openDrawing(name) {
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-drawing]");
-  if (button) openDrawing(button.dataset.drawing);
+  if (button) openDrawing(button.dataset.drawing, { from: button });
 });
 document.addEventListener("visibilitychange", () => {
   const button = activeDialog?.querySelector("[data-play]");
   if (document.hidden && button?.textContent === "Pause") button.click();
 });
-window.addEventListener("hashchange", closeDrawing);
+window.addEventListener("hashchange", () => closeDrawing());

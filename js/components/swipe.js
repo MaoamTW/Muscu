@@ -11,12 +11,13 @@ import { preparePage, showPrepared } from "../router.js";
 const TABS = ["home", "program", "body", "stats", "profile"];
 const LOCK_PX = 10; // avant ça, on ne sait pas encore si le doigt défile ou glisse
 const LEAVE_RATIO = 0.25; // au-delà d'un quart d'écran, on change de page
-const FLICK_SPEED = 0.45; // px par ms : un geste vif suffit, même court
+const FLICK_SPEED = 0.35; // px par ms : un geste vif suffit, même court
 const FLICK_MIN_PX = 30;
+const SHORT_MS = 300;
 const RESISTANCE = 0.22; // rien de ce côté : la page résiste
-const TAB_MS = 620; // d'un onglet à l'autre
-const BACK_MS = 540; // sortir d'une page
-const MIN_MS = 260;
+const TAB_MS = 440; // d'un onglet à l'autre
+const BACK_MS = 390; // sortir d'une page
+const MIN_MS = 210;
 const DEPTH = 0.14; // la page qui part rétrécit, celle qui arrive grandit
 const FADE = 0.55;
 const GAP_PX = 28; // espace entre les deux pages
@@ -178,7 +179,7 @@ function onStart(event) {
   gesture = null;
   if (busy || event.touches.length !== 1 || document.querySelector("dialog[open]")) return;
   const { target } = event;
-  if (target.closest("input, textarea, select, .tabbar, .session-bar")) return;
+  if (target.closest("input, textarea, select, .tabbar, .session-bar, .can-scroll-x")) return;
   const { clientX, clientY } = event.touches[0];
   if (target.closest("#body-map") && clientX > EDGE_PX) return; // là, glisser tourne le personnage
   gesture = { x: clientX, y: clientY, dx: 0, locked: false, samples: [] };
@@ -195,6 +196,7 @@ function onMove(event) {
     if (Math.abs(dx) < LOCK_PX || Math.abs(dx) < Math.abs(dy) * 1.2) return;
     if (!targetFor(-1) && !targetFor(1)) return void (gesture = null);
     gesture.locked = true;
+    gesture.since = event.timeStamp;
     gesture.x = clientX; // repart de zéro : pas de saut au moment où la page accroche
     busy = true;
     startSliding(null);
@@ -239,7 +241,13 @@ async function onEnd(event) {
 
   const first = current.samples[0];
   const last = current.samples.at(-1);
-  const speed = first && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+  let speed = first && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+  // Geste bref : sa vitesse moyenne compte aussi, au cas où le téléphone aurait saccadé un instant.
+  const lasted = last ? last.t - current.since : 0;
+  if (lasted > 0 && lasted < SHORT_MS) {
+    const average = (last.x - current.x) / lasted;
+    if (Math.abs(average) > Math.abs(speed)) speed = average;
+  }
   const far = Math.abs(current.dx) > app().offsetWidth * LEAVE_RATIO;
   const flick = Math.abs(current.dx) > FLICK_MIN_PX && Math.abs(speed) > FLICK_SPEED;
   const sameWay = Math.sign(speed) === Math.sign(current.dx);
