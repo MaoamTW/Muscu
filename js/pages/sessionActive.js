@@ -17,7 +17,8 @@ import { showToast } from "../components/toast.js";
 import { plural } from "../components/ui.js";
 import { renderDrawingFrame, renderDrawingMotion } from "../components/drawing.js";
 import { addRest, getRestState, restoreRest, restRemaining, setRestListeners, startRest, stopRest } from "../components/restTimer.js";
-import { isMuted, playCountdownSound, playEndSound, playGoSound, setMuted } from "../components/sound.js";
+import { vibrate } from "../components/haptics.js";
+import { isMuted, playCountdownSound, playEndSound, playGoSound, playTickSound, setMuted } from "../components/sound.js";
 import { setWakeLock } from "../components/wakeLock.js";
 import { navigateTo, renderCurrentRoute } from "../router.js";
 import { describeGoal, escapeHtml, formatMinutes, formatWeight, fromKg, parseNumber, roundSuggestion, targetReps, toKg, weightInputValue } from "../units.js";
@@ -25,6 +26,7 @@ import { describeGoal, escapeHtml, formatMinutes, formatWeight, fromKg, parseNum
 const STALE_AFTER_MS = 4 * 60 * 60 * 1000;
 const MAX_WEIGHT_KG = 1000;
 const MAX_REPS = 500;
+const LAST_SECONDS = 10;
 const WEIGHT_STEP = { kg: 2.5, lb: 5 };
 const COUNTDOWN_SECONDS = 3;
 const RING_LENGTH = 2 * Math.PI * 46; // périmètre du rond de la pause
@@ -98,7 +100,11 @@ const isShown = () => Boolean(session && !stale && root?.isConnected);
 
 setRestListeners({
   onChange: persist,
-  onTick: (seconds, total) => isShown() && updateRest(seconds, total),
+  onTick: (seconds, total) => {
+    if (!isShown()) return;
+    updateRest(seconds, total);
+    playTickSound();
+  },
   onEnd: () => {
     if (isShown()) show();
     else if (session) showToast("Pause terminée");
@@ -299,6 +305,7 @@ function tickCountdown() {
   if (number === shownTick) return;
   shownTick = number;
   playCountdownSound();
+  vibrate(`count${number}`); // de plus en plus fort
   const count = root.querySelector(".now-count");
   count.textContent = String(number);
   count.classList.remove("is-pop");
@@ -311,14 +318,17 @@ function tickTimer() {
   const left = Math.ceil((started.endsAt - Date.now()) / 1000);
   if (left <= 0) {
     playEndSound();
-    navigator.vibrate?.([200, 100, 200]);
+    vibrate("end");
     openIndex = started.index;
     return finishSet();
   }
   if (left === shownTick || !isShown()) return;
   shownTick = left;
   const big = root.querySelector(".is-started .now-big");
-  if (big) big.textContent = timerLabel(session.exercises[openIndex], left);
+  const ex = session.exercises[openIndex];
+  if (big) big.textContent = timerLabel(ex, left);
+  // Un tic par seconde ; pour le cardio de plusieurs minutes, seulement à la fin.
+  if (ex.type === "hold" || left <= LAST_SECONDS) playTickSound();
 }
 
 /** Chrono affiché : des secondes pour une position à tenir, des minutes pour le cardio. */
@@ -487,7 +497,7 @@ function startSet() {
   started = { index: openIndex, set, endsAt: seconds ? Date.now() + seconds * 1000 : 0 };
   countdownEndsAt = 0;
   playGoSound();
-  navigator.vibrate?.(200);
+  vibrate("go");
   touch();
   show({ go: true });
 }

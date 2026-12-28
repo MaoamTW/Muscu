@@ -6,12 +6,15 @@ import { getProfile } from "../state.js";
 import { ensureProgramForObjective } from "../engine/programGenerator.js";
 import { recommendedDayIndex } from "../engine/nextDay.js";
 import { generateWarmup } from "../engine/warmupGenerator.js";
-import { playEndSound } from "../components/sound.js";
+import { vibrate } from "../components/haptics.js";
+import { playEndSound, playTickSound } from "../components/sound.js";
 import { formatTime } from "../components/restTimer.js";
 import { setWakeLock } from "../components/wakeLock.js";
 import { navigateTo } from "../router.js";
 import { hasActiveSession } from "./sessionActive.js";
 import { renderDrawingButton } from "../components/drawing.js";
+
+const LAST_SECONDS = 10;
 
 let interval = null;
 
@@ -101,7 +104,10 @@ function run(container, blocks) {
   const tick = () => {
     const now = Date.now();
     if (now >= endsAt) {
-      if (now - endsAt < 5000) playEndSound();
+      if (now - endsAt < 5000) {
+        playEndSound();
+        vibrate("end");
+      }
       while (now >= endsAt) {
         index += 1;
         if (index >= blocks.length) return finish();
@@ -113,6 +119,7 @@ function run(container, blocks) {
     if (seconds === shownSeconds) return;
     shownSeconds = seconds;
     container.querySelector(".countdown").textContent = formatTime(seconds);
+    if (seconds <= LAST_SECONDS) playTickSound(); // 15 minutes : le tic n'accompagne que la fin
     container.querySelector(".rest-timer-fill").style.transform = `scaleX(${seconds / blocks[index].durationSeconds})`;
   };
 

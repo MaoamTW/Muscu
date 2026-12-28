@@ -9,6 +9,7 @@ import { registerRoute, setNotFoundHandler, setOnNavigate, startRouter, renderCu
 import { getProfile } from "./state.js";
 import { seedDefaultExercisesIfNeeded } from "./seed.js";
 import { escapeHtml } from "./units.js";
+import { initTapFeedback } from "./components/tapFeedback.js";
 import { initStretch } from "./components/stretch.js";
 import { fixScreen, initScreenFix } from "./components/screenFix.js";
 import { initSwipe } from "./components/swipe.js";
@@ -155,6 +156,7 @@ async function bootstrap() {
   initScreenFix();
   startRouter();
   initStretch();
+  initTapFeedback();
   initSwipe({ header: previewHeader });
 
   // Grandes images prêtes d'avance : le premier glissement vers Programme ne saccade pas.

@@ -8,7 +8,7 @@
  * téléphones gardent l'ancienne version.
  */
 
-const CACHE_NAME = "forge-cache-v43";
+const CACHE_NAME = "forge-cache-v45";
 const DRAWINGS_CACHE = "forge-dessins-v1";
 
 const APP_SHELL_FILES = [
@@ -34,6 +34,8 @@ const APP_SHELL_FILES = [
   "./js/data/equipment.js",
   "./js/components/toast.js",
   "./js/components/sound.js",
+  "./js/components/haptics.js",
+  "./js/components/tapFeedback.js",
   "./js/components/barChart.js",
   "./js/engine/programGenerator.js",
   "./js/engine/progressionEngine.js",

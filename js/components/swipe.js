@@ -7,6 +7,7 @@
  * bouton retour joue le même glissement.
  */
 import { preparePage, showPrepared } from "../router.js";
+import { vibrate } from "./haptics.js";
 
 const TABS = ["home", "program", "body", "stats", "profile"];
 const LOCK_PX = 10; // avant ça, on ne sait pas encore si le doigt défile ou glisse
@@ -31,6 +32,8 @@ let queued = null; // appui fait pendant un mouvement : joué juste après
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const app = () => document.querySelector(".app");
+/** Montagne affichée derrière la page courante (cachée si la page a sa propre photo). */
+const backdrop = () => document.querySelector("body > .app-backdrop");
 
 /** Destination d'un glissement. side : -1 = page de gauche (doigt vers la droite), 1 = page de droite. */
 function targetFor(side) {
@@ -51,10 +54,19 @@ async function openLayer(hash, side) {
   layer.className = "page-layer";
   layer.style.transform = `translateX(${side * 110}%)`;
   const header = buildHeader(hash);
+  if (!view.classList.contains("is-hero")) layer.append(copyBackdrop(header));
   if (header) layer.append(header);
   layer.append(view);
   document.body.append(layer);
   return { layer, view, side };
+}
+
+/** Chaque page glisse avec son propre fond : rien ne reste derrière, rien ne change à l'arrivée. */
+function copyBackdrop(header) {
+  const copy = backdrop().cloneNode(true);
+  copy.removeAttribute("style"); // l'original est peut-être en train de glisser
+  copy.classList.toggle("is-root", Boolean(header?.classList.contains("is-root")));
+  return copy;
 }
 
 /** Rang de l'onglet d'une adresse, ou -1. */
@@ -65,6 +77,7 @@ function startSliding(hash) {
   const root = document.documentElement.style;
   root.setProperty("--scrolled", `${window.scrollY}px`); // garde les photos fixes à leur place
   app().style.transformOrigin = `50% ${window.scrollY + window.innerHeight / 2}px`;
+  backdrop().style.transformOrigin = `50% ${window.innerHeight / 2}px`;
   document.body.classList.add("is-swiping");
   slide = { from: TABS.indexOf(document.querySelector(".tab.is-active")?.dataset.tab), to: -1 };
   aim(hash);
@@ -84,9 +97,10 @@ function place(dx, open) {
   const progress = Math.min(1, Math.abs(dx) / width);
   const depth = slide.depth ? DEPTH : 0;
   const gap = slide.depth ? GAP_PX : 0;
-  const leaving = app().style;
-  leaving.transform = `translateX(${dx * (1 + gap / width)}px) scale(${1 - depth * progress})`;
-  leaving.opacity = slide.depth ? String(1 - FADE * progress) : "";
+  for (const { style } of [app(), backdrop()]) {
+    style.transform = `translateX(${dx * (1 + gap / width)}px) scale(${1 - depth * progress})`;
+    style.opacity = slide.depth ? String(1 - FADE * progress) : "";
+  }
   if (open) {
     const coming = open.layer.style;
     coming.transform = `translateX(${open.side * (width + gap) + dx * (1 + gap / width)}px) scale(${1 - depth * (1 - progress)})`;
@@ -138,8 +152,7 @@ const easeOut = (t) => 1 - (1 - t) ** 3;
 
 function reset(open) {
   open?.layer.remove();
-  const { style } = app();
-  style.transform = style.opacity = style.transformOrigin = "";
+  for (const { style } of [app(), backdrop()]) style.transform = style.opacity = style.transformOrigin = "";
   document.querySelectorAll(".tab").forEach((tab) => (tab.style.color = ""));
   document.body.classList.remove("is-swiping");
   busy = false;
@@ -182,7 +195,7 @@ function onStart(event) {
   if (target.closest("input, textarea, select, .tabbar, .session-bar, .can-scroll-x")) return;
   const { clientX, clientY } = event.touches[0];
   if (target.closest("#body-map") && clientX > EDGE_PX) return; // là, glisser tourne le personnage
-  gesture = { x: clientX, y: clientY, dx: 0, locked: false, samples: [] };
+  gesture = { x: clientX, y: clientY, startX: clientX, startedAt: event.timeStamp, dx: 0, locked: false, samples: [] };
 }
 
 function onMove(event) {
@@ -196,7 +209,6 @@ function onMove(event) {
     if (Math.abs(dx) < LOCK_PX || Math.abs(dx) < Math.abs(dy) * 1.2) return;
     if (!targetFor(-1) && !targetFor(1)) return void (gesture = null);
     gesture.locked = true;
-    gesture.since = event.timeStamp;
     gesture.x = clientX; // repart de zéro : pas de saut au moment où la page accroche
     busy = true;
     startSliding(null);
@@ -242,10 +254,10 @@ async function onEnd(event) {
   const first = current.samples[0];
   const last = current.samples.at(-1);
   let speed = first && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
-  // Geste bref : sa vitesse moyenne compte aussi, au cas où le téléphone aurait saccadé un instant.
-  const lasted = last ? last.t - current.since : 0;
+  // Geste bref : sa vitesse moyenne depuis le premier contact compte aussi, au cas où le téléphone aurait saccadé un instant.
+  const lasted = last ? last.t - current.startedAt : 0;
   if (lasted > 0 && lasted < SHORT_MS) {
-    const average = (last.x - current.x) / lasted;
+    const average = (last.x - current.startX) / lasted;
     if (Math.abs(average) > Math.abs(speed)) speed = average;
   }
   const far = Math.abs(current.dx) > app().offsetWidth * LEAVE_RATIO;
@@ -253,7 +265,10 @@ async function onEnd(event) {
   const sameWay = Math.sign(speed) === Math.sign(current.dx);
   const goes = event.type !== "touchcancel" && current.open && (flick ? sameWay : far);
 
-  if (goes) return leave(current.hash, current.open);
+  if (goes) {
+    vibrate("slide");
+    return leave(current.hash, current.open);
+  }
   await settle(0, current.open, BACK_MS);
   reset(current.open);
 }
@@ -280,6 +295,7 @@ function onClick(event) {
 
 export function initSwipe({ header }) {
   buildHeader = header;
+  backdrop().querySelector("img").decoding = "sync"; // visible dès qu'elle s'affiche, jamais un instant vide
   document.addEventListener("touchstart", onStart, { passive: true });
   document.addEventListener("touchmove", onMove, { passive: false });
   document.addEventListener("touchend", onEnd);

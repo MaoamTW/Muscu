@@ -77,7 +77,7 @@ function renderPage(profile, unit) {
         <h2>Préférences</h2>
         <div class="setting">
           <span class="icon icon-bell"></span>
-          <div><h3>Son</h3><p class="muted">Les bips du décompte et de fin de chrono.</p></div>
+          <div><h3>Son</h3><p class="muted">Les bips, le tic du minuteur et les boutons.</p></div>
         </div>
         ${renderSwitch("sound", "Son", [["on", "Activé"], ["off", "Coupé"]], isMuted() ? "off" : "on")}
       </section>

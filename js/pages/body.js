@@ -1,4 +1,5 @@
 /** Onglet Corps : choix du modèle, carte musculaire et exercices. */
+import { vibrate } from "../components/haptics.js";
 import { getProfile, updateProfile } from "../state.js";
 import { navigateTo } from "../router.js";
 import { ZONES } from "../data/bodyZones.js";
@@ -81,6 +82,7 @@ function renderMap(container, model) {
     suppressZoneClick = true;
     window.setTimeout(() => { suppressZoneClick = false; }, 300);
     view = delta < 0 ? "dos" : "face";
+    vibrate("slide");
     redraw();
   }, { passive: true });
   map.addEventListener("click", (event) => {

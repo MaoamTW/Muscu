@@ -41,9 +41,12 @@ body.has-session .view:not(.is-full) { padding-bottom: calc(var(--tabbar) + var(
 
 /* Glissement entre deux pages (js/components/swipe.js) */
 .app { touch-action: pan-y pinch-zoom; }
-.page-layer { position: fixed; top: 0; left: 0; right: 0; z-index: 1; max-width: var(--app-width); height: calc(100vh + var(--gap)); height: calc(100lvh + var(--gap)); margin-inline: auto; overflow: hidden; will-change: transform, opacity; }
-.is-swiping .app { will-change: transform, opacity; }
-.is-swiping .app-backdrop { display: block; }
+.page-layer { position: fixed; top: 0; left: 0; right: 0; z-index: 1; max-width: var(--app-width); height: calc(100vh + var(--gap)); height: calc(100lvh + var(--gap)); margin-inline: auto; overflow: hidden; background: var(--ink-0); will-change: transform, opacity; }
+.is-swiping :is(.app, .app-backdrop) { will-change: transform, opacity; }
+/* Écran plus large que l'app : ce qui sort de la colonne pendant le glissement est caché */
+.is-swiping::before, .is-swiping::after { content: ""; position: fixed; top: 0; bottom: 0; z-index: 2; width: max(0px, (100% - var(--app-width)) / 2); background: var(--ink-0); pointer-events: none; }
+.is-swiping::before { left: 0; }
+.is-swiping::after { right: 0; }
 .screen-probe { position: fixed; bottom: 0; left: 0; width: 1px; height: 0; visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
