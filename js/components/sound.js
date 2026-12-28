@@ -109,9 +109,38 @@ function knock(ctx, now, { from, to, volume, length }) {
   osc.stop(now + length + 0.01);
 }
 
-/** Bouton : trois fois plus discret que les bips. */
-export function playTapSound() {
-  play((ctx, now) => knock(ctx, now, { from: 560, to: 380, volume: 0.08, length: 0.11 }));
+/** Gamme pentatonique (sol, la, si, ré, mi) : toutes ces notes vont ensemble, dans n'importe quel ordre. */
+const NOTES = [392, 440, 494, 587, 659];
+const TAP_VOLUME = 0.06;
+const FAST_MS = 500; // en dessous, on tape vite : le son s'efface peu à peu
+let lastNote = 2;
+let lastTapAt = 0;
+let loudness = 1;
+
+/** Une note voisine de la précédente, jamais la même deux fois de suite. */
+function nextNote() {
+  const near = [-2, -1, 1, 2].map((step) => lastNote + step).filter((note) => note in NOTES);
+  return near[Math.floor(Math.random() * near.length)];
+}
+
+/**
+ * Appui, toujours très discret et jamais deux fois pareil.
+ * kind : "tab" (rank : chaque onglet a sa note), "back" (descend), "main" (deux notes qui montent) ou "tap".
+ */
+export function playTapSound(kind = "tap", rank = 0) {
+  const time = performance.now();
+  loudness = time - lastTapAt < FAST_MS ? Math.max(0.35, loudness * 0.75) : 1;
+  lastTapAt = time;
+  lastNote = kind === "tab" ? rank : kind === "back" ? 0 : nextNote();
+
+  const human = 0.985 + Math.random() * 0.03; // très légères différences, comme un vrai objet qu'on touche
+  const pitch = NOTES[lastNote] * human;
+  const volume = TAP_VOLUME * loudness * (0.85 + Math.random() * 0.15);
+  play((ctx, now) => {
+    if (kind === "back") return knock(ctx, now, { from: pitch * 1.25, to: pitch * 0.9, volume, length: 0.12 });
+    knock(ctx, now, { from: pitch * 1.12, to: pitch, volume, length: 0.1 });
+    if (kind === "main") knock(ctx, now + 0.07, { from: pitch * 1.6, to: pitch * 1.5, volume: volume * 0.7, length: 0.14 });
+  });
 }
 
 /** Chaque seconde d'un minuteur : un tic d'horloge, plus discret encore qu'un bouton. */

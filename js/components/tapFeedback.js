@@ -10,8 +10,12 @@ const HAS_OWN_SOUND = "[data-sound]";
 
 export function initTapFeedback() {
   document.addEventListener("click", (event) => {
-    if (!event.isTrusted || !event.target.closest("button, a[href], summary")) return;
+    const target = event.isTrusted && event.target.closest("button, a[href], summary");
+    if (!target) return;
     vibrate("tap");
-    if (!event.target.closest(HAS_OWN_SOUND)) playTapSound();
+    if (target.matches(HAS_OWN_SOUND)) return;
+    if (target.matches(".tab")) playTapSound("tab", [...document.querySelectorAll(".tab")].indexOf(target));
+    else if (target.matches(".back, .drawing-close")) playTapSound("back");
+    else playTapSound(target.matches(".btn-primary") ? "main" : "tap");
   });
 }
