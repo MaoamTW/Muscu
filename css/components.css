@@ -8,9 +8,9 @@
 }
 .topbar h1 { flex: 1; min-width: 0; font-size: var(--t-title); }
 /* Pages d'onglet : le titre est posé sur le décor (bois et plantes) */
-.topbar.is-root { position: relative; align-items: flex-end; min-height: calc(148px + var(--safe-t)); padding-bottom: 0; background: none; overflow: hidden; }
+.topbar.is-root { position: relative; align-items: flex-end; min-height: calc(148px + var(--safe-t)); padding-bottom: 0; background: none; }
 .topbar.is-root h1 { position: relative; z-index: 1; font-size: var(--t-display); }
-.topbar-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.topbar-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: bottom; }
 .topbar-photo.is-program { object-position: 50% 54%; }
 .topbar-photo.is-stats { object-position: 50% 9%; }
 .topbar-photo.is-profile { object-position: 18% 52%; }

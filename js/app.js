@@ -9,6 +9,7 @@ import { registerRoute, setNotFoundHandler, setOnNavigate, startRouter, renderCu
 import { getProfile } from "./state.js";
 import { seedDefaultExercisesIfNeeded } from "./seed.js";
 import { escapeHtml } from "./units.js";
+import { initStretch } from "./components/stretch.js";
 
 import * as onboardingPage from "./pages/onboarding.js";
 import * as bodyPage from "./pages/body.js";
@@ -121,6 +122,7 @@ async function bootstrap() {
     history.replaceState(null, "", hasObjective ? "#/home" : "#/onboarding");
   }
   startRouter();
+  initStretch();
   await renderCurrentRoute();
 
   if ("serviceWorker" in navigator) {
